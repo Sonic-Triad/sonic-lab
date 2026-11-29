@@ -1,5 +1,9 @@
 set(SONIC_LAB_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 
+# Release plugin builds link JUCE's LTO flags. CI turns this off: the macOS
+# runner has 7 GB of RAM, and an LTO link of JUCE at full parallelism can be killed.
+option(SONIC_LAB_ENABLE_LTO "Link juce_recommended_lto_flags on each plugin" ON)
+
 # Adds an Audio Unit with the settings shared by every Sonic Lab plugin.
 #
 #   triad_add_plugin(<Target>
@@ -40,6 +44,11 @@ function(triad_add_plugin target)
             JUCE_USE_CURL=0
             JUCE_VST3_CAN_REPLACE_VST2=0)
 
+    set(lto_flags)
+    if(SONIC_LAB_ENABLE_LTO)
+        set(lto_flags juce::juce_recommended_lto_flags)
+    endif()
+
     target_link_libraries(${target}
         PRIVATE
             triad_shared
@@ -47,7 +56,7 @@ function(triad_add_plugin target)
             juce::juce_dsp
         PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
+            ${lto_flags}
             juce::juce_recommended_warning_flags)
 
     if(SONIC_LAB_BUILD_SNAPSHOT_TOOL)
