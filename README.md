@@ -7,6 +7,7 @@ and a common set of Triad branding, styling and analysis code.
 | Plugin | Folder | AU codes | What it does |
 | --- | --- | --- | --- |
 | Triad Overdrive | [`plugins/TriadOverdrive`](plugins/TriadOverdrive) | `aufx Ovd1 Trdt` | Guitar overdrive: Drive, Tone and Level, 4x-oversampled soft clipping, live input/output spectrum |
+| Triad EQ | [`plugins/TriadEQ`](plugins/TriadEQ) | `aufx Eq01 Trdt` | Guitar EQ: low cut (40–200 Hz), body, sweepable mid and air, response curve over the live input/output spectrum |
 
 ![Triad Overdrive](plugins/TriadOverdrive/screenshot.png)
 
@@ -85,9 +86,11 @@ It plays a test guitar note through the plugin and saves the window as a PNG:
 cmake -S . -B build-snapshot -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONIC_LAB_BUILD_SNAPSHOT_TOOL=ON
 cmake --build build-snapshot --target TriadOverdriveSnapshot
 build-snapshot/plugins/TriadOverdrive/TriadOverdriveSnapshot_artefacts/Release/TriadOverdriveSnapshot out.png drive=0.9 tone=0.8
+cmake --build build-snapshot --target TriadEQSnapshot
+build-snapshot/plugins/TriadEQ/TriadEQSnapshot_artefacts/Release/TriadEQSnapshot out.png midGain=0.15 midFreq=0.7
 ```
 
-Parameter values are normalised from 0 to 1.
+Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz.
 
 ## Distribution
 
