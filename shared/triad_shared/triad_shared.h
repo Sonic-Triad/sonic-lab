@@ -5,7 +5,7 @@ BEGIN_JUCE_MODULE_DECLARATION
  vendor:             Triad
  version:            1.0.0
  name:               Triad shared plugin code
- description:        Branding, look-and-feel and spectrum analyzer shared by the Sonic Lab plugins
+ description:        Branding, look-and-feel, spectrum analyzer and gain-reduction handoff shared by the Sonic Lab plugins
  license:            Proprietary
  dependencies:       juce_gui_basics juce_dsp
  minimumCppStandard: 17
@@ -20,6 +20,7 @@ END_JUCE_MODULE_DECLARATION
 #include <juce_dsp/juce_dsp.h>
 
 #include "dsp/SpectrumTap.h"
+#include "dsp/GainReductionTap.h"
 #include "ui/TriadLookAndFeel.h"
 #include "ui/TriadHeader.h"
 #include "ui/SpectrumAnalyzer.h"
