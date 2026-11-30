@@ -8,6 +8,7 @@ and a common set of Triad branding, styling and analysis code.
 | --- | --- | --- | --- |
 | Triad Overdrive | [`plugins/TriadOverdrive`](plugins/TriadOverdrive) | `aufx Ovd1 Trdt` | Guitar overdrive: Drive, Tone and Level, 4x-oversampled soft clipping, live input/output spectrum |
 | Triad EQ | [`plugins/TriadEQ`](plugins/TriadEQ) | `aufx Eq01 Trdt` | Guitar EQ: low cut (40–200 Hz), body, sweepable mid and air, response curve over the live input/output spectrum |
+| Triad Delay | [`plugins/TriadDelay`](plugins/TriadDelay) | `aufx Dly1 Trdt` | Guitar delay: host-synced dotted eighth, feedback, mix, tone, modulation, and a stacked eighth/dotted-eighth |
 
 ![Triad Overdrive](plugins/TriadOverdrive/screenshot.png)
 
@@ -88,6 +89,8 @@ cmake --build build-snapshot --target TriadOverdriveSnapshot
 build-snapshot/plugins/TriadOverdrive/TriadOverdriveSnapshot_artefacts/Release/TriadOverdriveSnapshot out.png drive=0.9 tone=0.8
 cmake --build build-snapshot --target TriadEQSnapshot
 build-snapshot/plugins/TriadEQ/TriadEQSnapshot_artefacts/Release/TriadEQSnapshot out.png midGain=0.15 midFreq=0.7
+cmake --build build-snapshot --target TriadDelaySnapshot
+build-snapshot/plugins/TriadDelay/TriadDelaySnapshot_artefacts/Release/TriadDelaySnapshot out.png mix=0.45 feedback=0.4 tone=0.55 mod=0.3 stack=1
 ```
 
 Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz.
