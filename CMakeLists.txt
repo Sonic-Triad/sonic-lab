@@ -20,7 +20,8 @@ juce_add_binary_data(TriadAssets
     HEADER_NAME TriadAssets.h
     NAMESPACE TriadAssets
     SOURCES
-        shared/assets/triad_logo.png)
+        shared/assets/triad_logo.png
+        shared/assets/triad_logo_light.png)
 
 juce_add_module(shared/triad_shared)
 target_link_libraries(triad_shared INTERFACE TriadAssets)

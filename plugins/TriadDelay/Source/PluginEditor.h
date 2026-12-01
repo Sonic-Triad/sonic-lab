@@ -12,6 +12,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
     SpectrumAnalyzer& getAnalyzer() { return analyzer; }
 

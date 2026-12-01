@@ -96,7 +96,7 @@ cmake --build build-snapshot --target TriadCompSnapshot
 build-snapshot/plugins/TriadComp/TriadCompSnapshot_artefacts/Release/TriadCompSnapshot out.png squeeze=0.85 blend=0.65 mode=1
 ```
 
-Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz. For Triad Comp, `mode=0` is Strum and `mode=1` is Sustain.
+Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz. For Triad Comp, `mode=0` is Strum and `mode=1` is Sustain. `theme=light` or `theme=dark` selects the palette without writing the shared preference. CI saves both `<Plugin>.png` (dark) and `<Plugin>-light.png`.
 
 ## Distribution
 

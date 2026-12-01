@@ -21,7 +21,7 @@ DelayAudioProcessorEditor::Knob::Knob (juce::AudioProcessorValueTreeState& state
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
     label.setFont (juce::FontOptions (13.0f, juce::Font::bold).withKerningFactor (0.18f));
-    label.setColour (juce::Label::textColourId, TriadColours::textDim);
+    label.setColour (juce::Label::textColourId, TriadTheme::get().palette().textDim);
     label.setJustificationType (juce::Justification::centred);
 }
 
@@ -66,12 +66,13 @@ void DelayAudioProcessorEditor::StackSwitch::paint (juce::Graphics& g)
     const auto selected = inset.withWidth (halfWidth)
                                .withX (displayed ? inset.getX() + halfWidth : inset.getX());
 
-    g.setColour (TriadColours::panelEdge);
+    const auto& colours = triadPalette (*this);
+    g.setColour (colours.modeTrack);
     g.fillRoundedRectangle (bounds, 8.0f);
 
-    g.setColour (TriadColours::gold.withAlpha (0.18f));
+    g.setColour (colours.gold.withAlpha (0.18f));
     g.fillRoundedRectangle (selected, 6.0f);
-    g.setColour (TriadColours::gold.withAlpha (0.85f));
+    g.setColour (colours.gold.withAlpha (0.85f));
     g.drawRoundedRectangle (selected, 6.0f, 1.0f);
 
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
@@ -80,7 +81,7 @@ void DelayAudioProcessorEditor::StackSwitch::paint (juce::Graphics& g)
     {
         const auto area = bounds.withWidth (bounds.getWidth() * 0.5f)
                                 .withX (on ? bounds.getCentreX() : bounds.getX());
-        g.setColour (on == displayed ? TriadColours::goldLight : TriadColours::textDim);
+        g.setColour (on == displayed ? colours.goldLight : colours.modeOff);
         g.drawText (text, area, juce::Justification::centred);
     };
 
@@ -129,12 +130,13 @@ void DelayAudioProcessorEditor::SyncSwitch::paint (juce::Graphics& g)
     const auto selected = inset.withWidth (halfWidth)
                                .withX (host ? inset.getX() : inset.getX() + halfWidth);
 
-    g.setColour (TriadColours::panelEdge);
+    const auto& colours = triadPalette (*this);
+    g.setColour (colours.modeTrack);
     g.fillRoundedRectangle (bounds, 8.0f);
 
-    g.setColour (TriadColours::gold.withAlpha (0.18f));
+    g.setColour (colours.gold.withAlpha (0.18f));
     g.fillRoundedRectangle (selected, 6.0f);
-    g.setColour (TriadColours::gold.withAlpha (0.85f));
+    g.setColour (colours.gold.withAlpha (0.85f));
     g.drawRoundedRectangle (selected, 6.0f, 1.0f);
 
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
@@ -143,7 +145,7 @@ void DelayAudioProcessorEditor::SyncSwitch::paint (juce::Graphics& g)
     {
         const auto area = bounds.withWidth (bounds.getWidth() * 0.5f)
                                 .withX (isHost ? bounds.getX() : bounds.getCentreX());
-        g.setColour (isHost == host ? TriadColours::goldLight : TriadColours::textDim);
+        g.setColour (isHost == host ? colours.goldLight : colours.modeOff);
         g.drawText (text, area, juce::Justification::centred);
     };
 
@@ -222,27 +224,28 @@ void DelayAudioProcessorEditor::TapPad::mouseDown (const juce::MouseEvent&)
 
 void DelayAudioProcessorEditor::TapPad::paint (juce::Graphics& g)
 {
+    const auto& colours = triadPalette (*this);
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.modeTrack);
     g.fillRoundedRectangle (bounds, 8.0f);
-    g.setColour (sync.get() ? TriadColours::gold.withAlpha (0.45f)
-                            : TriadColours::gold.withAlpha (0.85f));
+    g.setColour (sync.get() ? colours.gold.withAlpha (0.45f)
+                            : colours.gold.withAlpha (0.85f));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
 
     const auto led = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ 12.0f, bounds.getCentreY() });
 
     if (blinking)
-        g.setColour (TriadColours::goldLight);
+        g.setColour (colours.goldLight);
     else if (! sync.get())
-        g.setColour (TriadColours::gold);
+        g.setColour (colours.gold);
     else
-        g.setColour (TriadColours::textDim.withAlpha (0.35f));
+        g.setColour (colours.ledIdle);
 
     g.fillEllipse (led);
 
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
-    g.setColour (TriadColours::goldLight);
+    g.setColour (colours.goldLight);
 
     auto text = bounds.withTrimmedLeft (20.0f).withTrimmedRight (6.0f);
     g.drawText ("TAP", text.removeFromLeft (text.getWidth() * 0.46f), juce::Justification::centredLeft);
@@ -277,6 +280,7 @@ DelayAudioProcessorEditor::DelayAudioProcessorEditor (DelayAudioProcessor& delay
     // After adding children, so the look-and-feel change reaches them and the
     // sliders rebuild their text boxes with our colours
     setLookAndFeel (&lookAndFeel);
+    lookAndFeel.attach (*this);
 
     setSize (editorWidth, editorHeight);
 }
@@ -286,18 +290,29 @@ DelayAudioProcessorEditor::~DelayAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
+void DelayAudioProcessorEditor::lookAndFeelChanged()
+{
+    const auto dim = triadPalette (*this).textDim;
+
+    for (auto* knob : { &division, &feedback, &mix, &tone, &modulation })
+        knob->label.setColour (juce::Label::textColourId, dim);
+
+    juce::Component::lookAndFeelChanged();
+}
+
 void DelayAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    const auto& colours = triadPalette (*this);
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1a1917), 0.0f, 0.0f,
-                                             juce::Colour (0xff0e0e0d), 0.0f, bounds.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (colours.editorTop, 0.0f, 0.0f,
+                                             colours.editorBottom, 0.0f, bounds.getBottom(), false));
     g.fillAll();
 
     const auto panel = controlsArea.toFloat().reduced (static_cast<float> (margin), 0.0f).withTrimmedBottom (static_cast<float> (margin));
-    g.setColour (TriadColours::panel);
+    g.setColour (colours.panel);
     g.fillRoundedRectangle (panel, 10.0f);
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.panelEdge);
     g.drawRoundedRectangle (panel.reduced (0.5f), 10.0f, 1.0f);
 }
 

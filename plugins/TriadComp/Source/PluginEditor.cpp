@@ -21,7 +21,7 @@ CompAudioProcessorEditor::Knob::Knob (juce::AudioProcessorValueTreeState& state,
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
     label.setFont (juce::FontOptions (13.0f, juce::Font::bold).withKerningFactor (0.18f));
-    label.setColour (juce::Label::textColourId, TriadColours::textDim);
+    label.setColour (juce::Label::textColourId, TriadTheme::get().palette().textDim);
     label.setJustificationType (juce::Justification::centred);
 }
 
@@ -66,12 +66,13 @@ void CompAudioProcessorEditor::ModeSwitch::paint (juce::Graphics& g)
     const auto selected = inset.withWidth (halfWidth)
                                .withX (displayedIndex == 0 ? inset.getX() : inset.getX() + halfWidth);
 
-    g.setColour (TriadColours::panelEdge);
+    const auto& colours = triadPalette (*this);
+    g.setColour (colours.modeTrack);
     g.fillRoundedRectangle (bounds, 8.0f);
 
-    g.setColour (TriadColours::gold.withAlpha (0.18f));
+    g.setColour (colours.gold.withAlpha (0.18f));
     g.fillRoundedRectangle (selected, 6.0f);
-    g.setColour (TriadColours::gold.withAlpha (0.85f));
+    g.setColour (colours.gold.withAlpha (0.85f));
     g.drawRoundedRectangle (selected, 6.0f, 1.0f);
 
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
@@ -80,7 +81,7 @@ void CompAudioProcessorEditor::ModeSwitch::paint (juce::Graphics& g)
     {
         const auto area = bounds.withWidth (bounds.getWidth() * 0.5f)
                                 .withX (index == 0 ? bounds.getX() : bounds.getCentreX());
-        g.setColour (index == displayedIndex ? TriadColours::goldLight : TriadColours::textDim);
+        g.setColour (index == displayedIndex ? colours.goldLight : colours.modeOff);
         g.drawText (text, area, juce::Justification::centred);
     };
 
@@ -112,6 +113,7 @@ CompAudioProcessorEditor::CompAudioProcessorEditor (CompAudioProcessor& p)
     // After adding children, so the look-and-feel change reaches them and the
     // sliders rebuild their text boxes with our colours
     setLookAndFeel (&lookAndFeel);
+    lookAndFeel.attach (*this);
 
     setSize (editorWidth, editorHeight);
 }
@@ -121,18 +123,29 @@ CompAudioProcessorEditor::~CompAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
+void CompAudioProcessorEditor::lookAndFeelChanged()
+{
+    const auto dim = triadPalette (*this).textDim;
+
+    for (auto* knob : { &squeeze, &blend, &level })
+        knob->label.setColour (juce::Label::textColourId, dim);
+
+    juce::Component::lookAndFeelChanged();
+}
+
 void CompAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    const auto& colours = triadPalette (*this);
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1a1917), 0.0f, 0.0f,
-                                             juce::Colour (0xff0e0e0d), 0.0f, bounds.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (colours.editorTop, 0.0f, 0.0f,
+                                             colours.editorBottom, 0.0f, bounds.getBottom(), false));
     g.fillAll();
 
     const auto panel = controlsArea.toFloat().reduced (static_cast<float> (margin), 0.0f).withTrimmedBottom (static_cast<float> (margin));
-    g.setColour (TriadColours::panel);
+    g.setColour (colours.panel);
     g.fillRoundedRectangle (panel, 10.0f);
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.panelEdge);
     g.drawRoundedRectangle (panel.reduced (0.5f), 10.0f, 1.0f);
 }
 

@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Render each plugin editor to build/snapshots/<Name>.png.
+# Render each plugin editor to build/snapshots/<Name>.png (dark) and
+# build/snapshots/<Name>-light.png.
 #
 # The build directory must already be configured with -DSONIC_LAB_BUILD_SNAPSHOT_TOOL=ON
 # (scripts/build_and_install.sh does that when SONIC_LAB_CMAKE_ARGS includes the flag).
@@ -55,8 +56,15 @@ for plugin in "${plugins[@]}"; do
         fi
     fi
 
-    out="$OUT_DIR/${plugin}.png"
-    echo "Snapshot $plugin -> $out"
-    "$tool" "$out" "${extra[@]}"
-    [[ -f "$out" ]] || { echo "ci_snapshot.sh: $tool did not write $out" >&2; exit 1; }
+    for theme in dark light; do
+        suffix=""
+        if [[ "$theme" == "light" ]]; then
+            suffix="-light"
+        fi
+
+        out="$OUT_DIR/${plugin}${suffix}.png"
+        echo "Snapshot $plugin ($theme) -> $out"
+        "$tool" "$out" "theme=$theme" "${extra[@]}"
+        [[ -f "$out" ]] || { echo "ci_snapshot.sh: $tool did not write $out" >&2; exit 1; }
+    done
 done
