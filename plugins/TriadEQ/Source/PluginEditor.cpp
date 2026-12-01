@@ -1,5 +1,5 @@
 #include "PluginEditor.h"
-#include "EqDesign.h"
+#include <triad_dsp/EqDesign.h>
 
 namespace
 {

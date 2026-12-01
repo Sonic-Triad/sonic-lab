@@ -26,6 +26,8 @@ juce_add_binary_data(TriadAssets
 juce_add_module(shared/triad_shared)
 target_link_libraries(triad_shared INTERFACE TriadAssets)
 
+juce_add_module(shared/triad_dsp)
+
 # Every folder under plugins/ that has a CMakeLists.txt is a plugin
 file(GLOB plugin_dirs LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/plugins/*")
 

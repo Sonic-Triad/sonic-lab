@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_dsp/juce_dsp.h>
+#include <triad_dsp/EqCore.h>
 #include <triad_shared/triad_shared.h>
 
 class EqAudioProcessor final : public juce::AudioProcessor
@@ -42,30 +42,8 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    void updateParameters();
-    void updateIirCoefficients (float bodyGainDb, float midFreqHz, float midGainDb, float airGainDb);
 
-    using FloatFilter = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
-                                                       juce::dsp::IIR::Coefficients<float>>;
-
-    std::atomic<float>* lowCutParam  = nullptr;
-    std::atomic<float>* bodyParam    = nullptr;
-    std::atomic<float>* midFreqParam = nullptr;
-    std::atomic<float>* midGainParam = nullptr;
-    std::atomic<float>* airParam     = nullptr;
-    std::atomic<float>* levelParam   = nullptr;
-
-    juce::dsp::StateVariableTPTFilter<float> highPass;
-    FloatFilter body;
-    FloatFilter mid;
-    FloatFilter air;
-    juce::dsp::Gain<float> outputGain;
-
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> lowCutHz { 80.0f };
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bodyDb { 0.0f };
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> midHz { 1000.0f };
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> midDb { 0.0f };
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> airDb { 0.0f };
+    EqCore core;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EqAudioProcessor)
 };

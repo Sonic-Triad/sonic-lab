@@ -29,6 +29,7 @@ if(SONIC_LAB_BUILD_DSP_TESTS)
 
     target_link_libraries(TriadCompGainTest PRIVATE
         triad_shared
+        triad_dsp
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
