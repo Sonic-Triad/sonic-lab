@@ -87,3 +87,13 @@ jobs:
           name: editor-snapshots
           path: build/snapshots/*.png
           if-no-files-found: ignore
+
+      - name: Delay DSP test
+        run: |
+          cmake --build build --target TriadDelayTimingTest
+          build_type=Release
+          cache_type=$(grep '^CMAKE_BUILD_TYPE:' build/CMakeCache.txt || true)
+          if [[ "$cache_type" == *=* ]]; then
+            build_type="${cache_type#*=}"
+          fi
+          build/plugins/TriadDelay/TriadDelayTimingTest_artefacts/${build_type}/TriadDelayTimingTest
