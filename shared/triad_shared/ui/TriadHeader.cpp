@@ -5,12 +5,14 @@
 
 namespace
 {
-    constexpr int trackWidth = 96;
+    // UISwitch is 51x31. This is that shape, shortened to sit in the 72 px header.
+    constexpr int trackWidth = 44;
     constexpr int trackHeight = 26;
-    constexpr int labelSlot = 42;
-    constexpr int labelGap = 6;
+    constexpr int labelSlot = 40;
+    constexpr int labelGap = 8;
     constexpr int switchWidth = labelSlot + labelGap + trackWidth + labelGap + labelSlot;
-    constexpr double slideMs = 120.0;
+    constexpr int switchHeight = trackHeight + 4;
+    constexpr double slideMs = 200.0;
 }
 
 TriadHeader::ThemeSwitch::ThemeSwitch()
@@ -82,40 +84,56 @@ void TriadHeader::ThemeSwitch::paintButton (juce::Graphics& g, bool highlighted,
     using namespace juce;
 
     const auto& colours = triadPalette (*this);
+    const auto lightTheme = TriadTheme::get().isLight();
     auto bounds = getLocalBounds().toFloat();
 
     auto leftSlot = bounds.removeFromLeft ((float) labelSlot);
     bounds.removeFromLeft ((float) labelGap);
-    auto track = bounds.removeFromLeft ((float) trackWidth);
+    const auto track = bounds.removeFromLeft ((float) trackWidth).withSizeKeepingCentre ((float) trackWidth, (float) trackHeight);
     bounds.removeFromLeft ((float) labelGap);
     auto rightSlot = bounds;
 
-    const auto light = target > 0.5f;
+    // On is light. The active word takes the accent; the other stays quiet.
+    const auto on = target > 0.5f;
     g.setFont (FontOptions (10.0f, Font::bold).withKerningFactor (0.16f));
-    g.setColour (light ? colours.textDim : colours.gold);
+    g.setColour (on ? colours.textDim : colours.gold);
     g.drawText ("DARK", leftSlot, Justification::centredRight);
-    g.setColour (light ? colours.gold : colours.textDim);
+    g.setColour (on ? colours.gold : colours.textDim);
     g.drawText ("LIGHT", rightSlot, Justification::centredLeft);
 
-    g.setColour (colours.modeTrack);
+    // Off grey follows the theme behind the control. On fills with that theme's accent.
+    const auto offTrack = lightTheme ? Colour (0xffe9e9eb) : Colour (0xff48484a);
+    const auto onTrack = lightTheme ? Colour (0xff3d4f5e) : colours.gold;
+    const auto trackColour = offTrack.interpolatedWith (onTrack, shown);
+
+    g.setColour (trackColour);
     g.fillRoundedRectangle (track, track.getHeight() * 0.5f);
 
-    g.setColour (colours.gold.withAlpha (highlighted || down ? 1.0f : 0.9f));
-    g.drawRoundedRectangle (track.reduced (0.5f), track.getHeight() * 0.5f - 0.5f, highlighted ? 1.6f : 1.25f);
+    if (shown < 0.98f)
+    {
+        const auto rim = lightTheme ? Colour (0xffd1d1d6) : Colour (0xff636366);
+        g.setColour (rim.withAlpha (1.0f - shown));
+        g.drawRoundedRectangle (track.reduced (0.5f), track.getHeight() * 0.5f - 0.5f, 1.0f);
+    }
 
-    constexpr float inset = 3.0f;
-    constexpr float thumb = (float) trackHeight - inset * 2.0f;
+    constexpr float inset = 2.0f;
+    const auto thumb = (float) trackHeight - inset * 2.0f;
     const auto travel = track.getWidth() - thumb - inset * 2.0f;
     const auto x = track.getX() + inset + travel * shown;
     auto knob = Rectangle<float> (thumb, thumb).withPosition (x, track.getCentreY() - thumb * 0.5f);
 
     if (down)
-        knob = knob.reduced (1.0f);
+        knob = knob.reduced (0.6f);
 
-    g.setColour (Colours::black.withAlpha (0.28f));
-    g.fillEllipse (knob.translated (0.0f, 1.0f));
-    g.setColour (colours.goldLight);
+    g.setColour (Colours::black.withAlpha (0.16f));
+    g.fillEllipse (knob.translated (0.0f, 1.4f).expanded (0.9f));
+    g.setColour (Colours::black.withAlpha (0.10f));
+    g.fillEllipse (knob.translated (0.0f, 0.7f).expanded (0.35f));
+
+    g.setColour (Colours::white);
     g.fillEllipse (knob);
+    g.setColour (Colours::black.withAlpha (highlighted ? 0.10f : 0.06f));
+    g.drawEllipse (knob.reduced (0.4f), 0.6f);
 }
 
 TriadHeader::TriadHeader (juce::String titleText, juce::String subtitleText, int horizontalPadding)
@@ -180,5 +198,5 @@ void TriadHeader::resized()
     const auto available = juce::jmax (switchWidth, contentRight - contentLeft);
     const auto x = contentLeft + (available - switchWidth) / 2;
 
-    themeSwitch.setBounds (x, (getHeight() - trackHeight) / 2, switchWidth, trackHeight);
+    themeSwitch.setBounds (x, (getHeight() - switchHeight) / 2, switchWidth, switchHeight);
 }

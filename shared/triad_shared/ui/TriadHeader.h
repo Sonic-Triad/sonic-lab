@@ -4,7 +4,7 @@
 
 // Branded title bar shared by every Sonic Lab plugin: Triad logo on the left,
 // product name and a short subtitle on the right, accent hairline underneath,
-// and a DARK/LIGHT sliding switch for the shared theme.
+// and an iOS-style switch for the shared theme. On is light.
 class TriadHeader final : public juce::Component
 {
 public:
