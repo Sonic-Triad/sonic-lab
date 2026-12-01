@@ -1,28 +1,41 @@
 #pragma once
 
+#include "TriadTheme.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
-namespace TriadColours
-{
-    const juce::Colour background { 0xff121212 };
-    const juce::Colour panel      { 0xff1b1b1b };
-    const juce::Colour panelEdge  { 0xff2c2a26 };
-    const juce::Colour gold       { 0xffc7a954 };
-    const juce::Colour goldLight  { 0xffe2cb7d };
-    const juce::Colour goldDark   { 0xff9c7a2c };
-    const juce::Colour text       { 0xffece6d6 };
-    const juce::Colour textDim    { 0xff8c867a };
-}
-
-// Gold-on-charcoal styling to match the Triad brand
-class TriadLookAndFeel final : public juce::LookAndFeel_V4
+// Shared styling for every Sonic Lab plugin. The active palette comes from TriadTheme.
+class TriadLookAndFeel final : public juce::LookAndFeel_V4,
+                               private juce::ChangeListener
 {
 public:
     TriadLookAndFeel();
+    ~TriadLookAndFeel() override;
+
+    const TriadPalette& palette() const noexcept { return *active; }
+
+    // The editor that setLookAndFeel'd this object. JUCE 8 does not keep that
+    // list on the look-and-feel, so the theme callback needs it to repaint.
+    void attach (juce::Component& editor) noexcept { host = &editor; }
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
                            float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
                            juce::Slider&) override;
 
     juce::Label* createSliderTextBox (juce::Slider&) override;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void applyPalette();
+
+    const TriadPalette* active = &TriadPalette::dark();
+    juce::WeakReference<juce::Component> host;
 };
+
+inline const TriadPalette& triadPalette (const juce::Component& component)
+{
+    if (auto* lookAndFeel = dynamic_cast<TriadLookAndFeel*> (&component.getLookAndFeel()))
+        return lookAndFeel->palette();
+
+    return TriadPalette::dark();
+}

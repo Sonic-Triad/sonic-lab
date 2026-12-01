@@ -129,13 +129,15 @@ void SpectrumAnalyzer::paint (juce::Graphics& g)
 {
     using namespace juce;
 
-    g.fillAll (TriadColours::background);
+    const auto& colours = triadPalette (*this);
+
+    g.fillAll (colours.background);
 
     const auto bounds = getLocalBounds().toFloat();
     const auto plot = bounds.reduced (1.0f);
 
-    g.setGradientFill (ColourGradient (Colour (0xff1d1c19), 0.0f, plot.getY(),
-                                       Colour (0xff141413), 0.0f, plot.getBottom(), false));
+    g.setGradientFill (ColourGradient (colours.plotTop, 0.0f, plot.getY(),
+                                       colours.plotBottom, 0.0f, plot.getBottom(), false));
     g.fillRoundedRectangle (plot, 8.0f);
 
     {
@@ -148,13 +150,13 @@ void SpectrumAnalyzer::paint (juce::Graphics& g)
         // Grid lines sit behind the spectra; their labels are drawn on top later
         for (auto db = -20.0f; db > minDb; db -= 20.0f)
         {
-            g.setColour (Colours::white.withAlpha (0.05f));
+            g.setColour (colours.grid);
             g.drawHorizontalLine (roundToInt (plot.getY() + dbToY (db, plot.getHeight())), plot.getX(), plot.getRight());
         }
 
         for (auto freq : gridFrequencies)
         {
-            g.setColour (Colours::white.withAlpha (0.05f));
+            g.setColour (colours.grid);
             g.drawVerticalLine (roundToInt (plot.getX() + frequencyToX (freq, plot.getWidth())), plot.getY(), plot.getBottom());
         }
 
@@ -165,9 +167,9 @@ void SpectrumAnalyzer::paint (juce::Graphics& g)
         inputFill.lineTo (plot.getBottomLeft());
         inputFill.closeSubPath();
 
-        g.setColour (Colours::white.withAlpha (0.06f));
+        g.setColour (colours.inputFill);
         g.fillPath (inputFill);
-        g.setColour (Colours::white.withAlpha (0.35f));
+        g.setColour (colours.inputStroke);
         g.strokePath (inputLine, PathStrokeType (1.2f));
 
         // Output: gold, in front
@@ -177,23 +179,23 @@ void SpectrumAnalyzer::paint (juce::Graphics& g)
         outputFill.lineTo (plot.getBottomLeft());
         outputFill.closeSubPath();
 
-        g.setGradientFill (ColourGradient (TriadColours::gold.withAlpha (0.32f), 0.0f, plot.getY(),
-                                           TriadColours::gold.withAlpha (0.02f), 0.0f, plot.getBottom(), false));
+        g.setGradientFill (ColourGradient (colours.gold.withAlpha (0.32f), 0.0f, plot.getY(),
+                                           colours.gold.withAlpha (0.02f), 0.0f, plot.getBottom(), false));
         g.fillPath (outputFill);
-        g.setColour (TriadColours::goldLight);
+        g.setColour (colours.goldLight);
         g.strokePath (outputLine, PathStrokeType (1.6f, PathStrokeType::curved, PathStrokeType::rounded));
 
-        // Axis labels, with a dark halo so they stay readable over the curves
+        // Axis labels, with a halo so they stay readable over the curves
         g.setFont (FontOptions (11.0f));
 
         auto drawLabel = [&] (const String& text, Rectangle<float> area, Justification justification)
         {
-            g.setColour (TriadColours::background.withAlpha (0.75f));
+            g.setColour (colours.background.withAlpha (0.75f));
             g.fillRoundedRectangle (area.withSizeKeepingCentre (GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 8.0f,
                                                                 area.getHeight())
                                         .withX (justification == Justification::centredLeft ? area.getX() - 4.0f : area.getX()),
                                     3.0f);
-            g.setColour (TriadColours::textDim);
+            g.setColour (colours.textDim);
             g.drawText (text, area, justification);
         };
 
@@ -219,13 +221,13 @@ void SpectrumAnalyzer::paint (juce::Graphics& g)
     {
         g.setColour (colour);
         g.fillRoundedRectangle (area.removeFromLeft (14.0f).withSizeKeepingCentre (14.0f, 3.0f), 1.5f);
-        g.setColour (TriadColours::text.withAlpha (0.8f));
+        g.setColour (colours.text.withAlpha (0.8f));
         g.drawText (name, area.withTrimmedLeft (6.0f), Justification::centredLeft);
     };
 
-    drawKey (legend.removeFromLeft (44.0f), Colours::white.withAlpha (0.5f), "IN");
-    drawKey (legend.withTrimmedLeft (6.0f), TriadColours::goldLight, "OUT");
+    drawKey (legend.removeFromLeft (44.0f), colours.inputKey, "IN");
+    drawKey (legend.withTrimmedLeft (6.0f), colours.goldLight, "OUT");
 
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.panelEdge);
     g.drawRoundedRectangle (plot, 8.0f, 1.0f);
 }

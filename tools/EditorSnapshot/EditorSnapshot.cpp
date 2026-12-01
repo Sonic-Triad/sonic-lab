@@ -2,8 +2,11 @@
 // through its processor, so any SpectrumAnalyzer in the editor has something to show.
 // Built per plugin as <Plugin>Snapshot when SONIC_LAB_BUILD_SNAPSHOT_TOOL is on.
 //
-//   <Plugin>Snapshot out.png [paramId=normalisedValue ...]
-//   e.g. TriadOverdriveSnapshot overdrive.png drive=0.9 tone=0.8
+//   <Plugin>Snapshot out.png [theme=light|dark] [paramId=normalisedValue ...]
+//   e.g. TriadOverdriveSnapshot overdrive.png theme=light drive=0.9 tone=0.8
+//
+// theme= is not a plugin parameter. It selects the shared palette for this
+// process and does not write the user's properties file.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <triad_shared/triad_shared.h>
@@ -58,6 +61,22 @@ int main (int argc, char* argv[])
 
     for (int i = 2; i < argc; ++i)
     {
+        const auto argument = juce::String (argv[i]);
+
+        if (argument.startsWith ("theme="))
+        {
+            const auto theme = argument.fromFirstOccurrenceOf ("=", false, false);
+
+            if (theme != "light" && theme != "dark")
+            {
+                std::cerr << "Theme must be light or dark, not '" << theme << "'" << std::endl;
+                return 1;
+            }
+
+            TriadTheme::get().setSnapshotTheme (theme == "light");
+            continue;
+        }
+
         if (! setParameter (*processor, argv[i]))
         {
             std::cerr << "Unknown parameter in '" << argv[i] << "'" << std::endl;

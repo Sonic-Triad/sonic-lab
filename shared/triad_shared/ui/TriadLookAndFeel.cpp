@@ -2,14 +2,36 @@
 
 TriadLookAndFeel::TriadLookAndFeel()
 {
-    setColour (juce::Slider::textBoxTextColourId, TriadColours::text);
+    TriadTheme::get().addChangeListener (this);
+    applyPalette();
+}
+
+TriadLookAndFeel::~TriadLookAndFeel()
+{
+    TriadTheme::get().removeChangeListener (this);
+}
+
+void TriadLookAndFeel::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    applyPalette();
+}
+
+void TriadLookAndFeel::applyPalette()
+{
+    active = &TriadTheme::get().palette();
+    const auto& theme = *active;
+
+    setColour (juce::Slider::textBoxTextColourId, theme.text);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::Slider::textBoxHighlightColourId, TriadColours::gold.withAlpha (0.4f));
-    setColour (juce::Label::textColourId, TriadColours::text);
-    setColour (juce::TextEditor::textColourId, TriadColours::text);
-    setColour (juce::TextEditor::highlightColourId, TriadColours::gold.withAlpha (0.4f));
-    setColour (juce::CaretComponent::caretColourId, TriadColours::gold);
+    setColour (juce::Slider::textBoxHighlightColourId, theme.gold.withAlpha (0.4f));
+    setColour (juce::Label::textColourId, theme.text);
+    setColour (juce::TextEditor::textColourId, theme.text);
+    setColour (juce::TextEditor::highlightColourId, theme.gold.withAlpha (0.4f));
+    setColour (juce::CaretComponent::caretColourId, theme.gold);
+
+    if (host != nullptr)
+        host->sendLookAndFeelChange();
 }
 
 void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -18,24 +40,26 @@ void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
 {
     using namespace juce;
 
+    const auto& theme = palette();
+
     const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (4.0f);
     const auto radius = jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
     const auto angle  = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-    // Value arc: dim track behind a gold fill
+    // Value arc: dim track behind the accent fill
     const auto arcRadius = radius - 3.0f;
     const auto arcWidth  = 4.0f;
 
     Path track;
     track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (theme.arcTrack);
     g.strokePath (track, PathStrokeType (arcWidth, PathStrokeType::curved, PathStrokeType::rounded));
 
     Path value;
     value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, angle, true);
-    g.setGradientFill (ColourGradient (TriadColours::goldLight, centre.x - radius, centre.y - radius,
-                                       TriadColours::goldDark, centre.x + radius, centre.y + radius, false));
+    g.setGradientFill (ColourGradient (theme.goldLight, centre.x - radius, centre.y - radius,
+                                       theme.goldDark, centre.x + radius, centre.y + radius, false));
     g.strokePath (value, PathStrokeType (arcWidth, PathStrokeType::curved, PathStrokeType::rounded));
 
     // Knob body with a soft top-down sheen
@@ -45,19 +69,18 @@ void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     g.setColour (Colours::black.withAlpha (0.45f));
     g.fillEllipse (knob.translated (0.0f, 3.0f).expanded (1.0f));
 
-    g.setGradientFill (ColourGradient (Colour (0xff34322d), centre.x, knob.getY(),
-                                       Colour (0xff1a1917), centre.x, knob.getBottom(), false));
+    g.setGradientFill (ColourGradient (theme.knobTop, centre.x, knob.getY(),
+                                       theme.knobBottom, centre.x, knob.getBottom(), false));
     g.fillEllipse (knob);
 
-    g.setColour (slider.isMouseOverOrDragging() ? TriadColours::gold.withAlpha (0.6f)
-                                                : Colours::white.withAlpha (0.08f));
+    g.setColour (slider.isMouseOverOrDragging() ? theme.gold.withAlpha (0.6f) : theme.knobRim);
     g.drawEllipse (knob.reduced (0.5f), 1.0f);
 
     // Pointer
     Path pointer;
     const auto pointerLength = knobRadius * 0.55f;
     pointer.addRoundedRectangle (-1.5f, -knobRadius + 5.0f, 3.0f, pointerLength, 1.5f);
-    g.setColour (TriadColours::goldLight);
+    g.setColour (theme.goldLight);
     g.fillPath (pointer, AffineTransform::rotation (angle).translated (centre));
 }
 

@@ -21,7 +21,7 @@ OverdriveAudioProcessorEditor::Knob::Knob (juce::AudioProcessorValueTreeState& s
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
     label.setFont (juce::FontOptions (13.0f, juce::Font::bold).withKerningFactor (0.18f));
-    label.setColour (juce::Label::textColourId, TriadColours::textDim);
+    label.setColour (juce::Label::textColourId, TriadTheme::get().palette().textDim);
     label.setJustificationType (juce::Justification::centred);
 }
 
@@ -45,6 +45,7 @@ OverdriveAudioProcessorEditor::OverdriveAudioProcessorEditor (OverdriveAudioProc
     // After adding children, so the look-and-feel change reaches them and the
     // sliders rebuild their text boxes with our colours
     setLookAndFeel (&lookAndFeel);
+    lookAndFeel.attach (*this);
 
     setSize (editorWidth, editorHeight);
 }
@@ -54,21 +55,32 @@ OverdriveAudioProcessorEditor::~OverdriveAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
+void OverdriveAudioProcessorEditor::lookAndFeelChanged()
+{
+    const auto dim = triadPalette (*this).textDim;
+
+    for (auto* knob : { &drive, &tone, &level })
+        knob->label.setColour (juce::Label::textColourId, dim);
+
+    juce::Component::lookAndFeelChanged();
+}
+
 void OverdriveAudioProcessorEditor::paint (juce::Graphics& g)
 {
     using namespace juce;
 
+    const auto& colours = triadPalette (*this);
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setGradientFill (ColourGradient (Colour (0xff1a1917), 0.0f, 0.0f,
-                                       Colour (0xff0e0e0d), 0.0f, bounds.getBottom(), false));
+    g.setGradientFill (ColourGradient (colours.editorTop, 0.0f, 0.0f,
+                                       colours.editorBottom, 0.0f, bounds.getBottom(), false));
     g.fillAll();
 
     // Control panel behind the knobs
     const auto panel = controlsArea.toFloat().reduced ((float) margin, 0.0f).withTrimmedBottom ((float) margin);
-    g.setColour (TriadColours::panel);
+    g.setColour (colours.panel);
     g.fillRoundedRectangle (panel, 10.0f);
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.panelEdge);
     g.drawRoundedRectangle (panel.reduced (0.5f), 10.0f, 1.0f);
 }
 

@@ -60,8 +60,10 @@ void GainReductionMeter::paint (juce::Graphics& g)
     const auto bounds = getLocalBounds().toFloat();
     const auto plot = bounds.reduced (1.0f);
 
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1d1c19), 0.0f, plot.getY(),
-                                             juce::Colour (0xff141413), 0.0f, plot.getBottom(), false));
+    const auto& colours = triadPalette (*this);
+
+    g.setGradientFill (juce::ColourGradient (colours.plotTop, 0.0f, plot.getY(),
+                                             colours.plotBottom, 0.0f, plot.getBottom(), false));
     g.fillRoundedRectangle (plot, 8.0f);
 
     auto content = plot.reduced (12.0f, 6.0f);
@@ -69,12 +71,12 @@ void GainReductionMeter::paint (juce::Graphics& g)
     auto valueArea = content.removeFromRight (52.0f);
     const auto traceArea = content.reduced (8.0f, 0.0f);
 
-    g.setColour (TriadColours::textDim);
+    g.setColour (colours.textDim);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.14f));
     g.drawText ("GR", labelArea, juce::Justification::centredLeft);
 
     const auto shown = juce::jlimit (-rangeDb, 0.0f, displayedDb);
-    g.setColour (TriadColours::text);
+    g.setColour (colours.text);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText (juce::String (shown, 1), valueArea, juce::Justification::centredRight);
 
@@ -99,11 +101,11 @@ void GainReductionMeter::paint (juce::Graphics& g)
                 trace.lineTo (point);
         }
 
-        g.setColour (TriadColours::gold.withAlpha (0.45f));
+        g.setColour (colours.gold.withAlpha (0.45f));
         g.strokePath (trace, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.setColour (colours.meterTrack);
     g.fillRoundedRectangle (track, 2.0f);
 
     const auto amount = shown / -rangeDb;
@@ -111,11 +113,11 @@ void GainReductionMeter::paint (juce::Graphics& g)
     {
         auto filled = track;
         filled.setWidth (track.getWidth() * amount);
-        g.setGradientFill (juce::ColourGradient (TriadColours::goldLight, filled.getX(), filled.getY(),
-                                                 TriadColours::goldDark, filled.getRight(), filled.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (colours.goldLight, filled.getX(), filled.getY(),
+                                                 colours.goldDark, filled.getRight(), filled.getBottom(), false));
         g.fillRoundedRectangle (filled, 2.0f);
     }
 
-    g.setColour (TriadColours::panelEdge);
+    g.setColour (colours.panelEdge);
     g.drawRoundedRectangle (plot, 8.0f, 1.0f);
 }
