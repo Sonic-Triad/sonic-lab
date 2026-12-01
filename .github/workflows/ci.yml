@@ -58,6 +58,16 @@ jobs:
       - name: Editor snapshots
         run: scripts/ci_snapshot.sh
 
+      - name: DSP tests
+        run: |
+          cmake --build build --target TriadCompGainTest
+          build_type=Release
+          cache_type=$(grep '^CMAKE_BUILD_TYPE:' build/CMakeCache.txt || true)
+          if [[ "$cache_type" == *=* ]]; then
+            build_type="${cache_type#*=}"
+          fi
+          build/plugins/TriadComp/TriadCompGainTest_artefacts/${build_type}/TriadCompGainTest
+
       - name: ccache stats
         if: always()
         run: ccache --show-stats
