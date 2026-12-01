@@ -1,9 +1,23 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <atomic>
+
+static_assert (std::atomic<float>::is_always_lock_free,
+               "tapped BPM is read on the audio thread");
+
 namespace
 {
     constexpr double smoothSeconds = 0.02;
+
+    bool treeHasParameter (const juce::ValueTree& tree, const char* id)
+    {
+        for (const auto& child : tree)
+            if (child.getProperty ("id").toString() == id)
+                return true;
+
+        return false;
+    }
 
     int divisionIndex (float raw) noexcept
     {
@@ -25,6 +39,7 @@ DelayAudioProcessor::DelayAudioProcessor()
     toneParam     = apvts.getRawParameterValue (DelayDesign::toneId);
     modParam      = apvts.getRawParameterValue (DelayDesign::modId);
     stackParam    = apvts.getRawParameterValue (DelayDesign::stackId);
+    syncParam     = apvts.getRawParameterValue (DelayDesign::syncId);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout DelayAudioProcessor::createParameterLayout()
@@ -67,7 +82,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout DelayAudioProcessor::createP
         std::make_unique<AudioParameterFloat> (ParameterID { DelayDesign::modId, 1 }, "Modulation",
                                                NormalisableRange<float> (0.0f, 1.0f),
                                                DelayDesign::defaultMod, percent),
-        std::make_unique<AudioParameterBool> (ParameterID { DelayDesign::stackId, 1 }, "Stack", false)
+        std::make_unique<AudioParameterBool> (ParameterID { DelayDesign::stackId, 1 }, "Stack", false),
+        std::make_unique<AudioParameterBool> (ParameterID { DelayDesign::syncId, 1 }, "Sync", true,
+                                              AudioParameterBoolAttributes().withAutomatable (false))
     };
 }
 
@@ -154,12 +171,28 @@ bool DelayAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
 
 double DelayAudioProcessor::readBpm() const noexcept
 {
-    if (auto* head = getPlayHead())
-        if (const auto position = head->getPosition())
-            if (const auto bpm = position->getBpm())
-                return DelayDesign::clampBpm (*bpm);
+    double bpm = DelayDesign::fallbackBpm;
 
-    return DelayDesign::fallbackBpm;
+    if (syncParam->load (std::memory_order_relaxed) < 0.5f)
+        bpm = static_cast<double> (tappedBpm.load (std::memory_order_relaxed));
+    else if (auto* head = getPlayHead())
+        if (const auto position = head->getPosition())
+            if (const auto hostBpm = position->getBpm())
+                bpm = *hostBpm;
+
+    bpm = DelayDesign::clampBpm (bpm);
+    appliedBpm.store (static_cast<float> (bpm), std::memory_order_relaxed);
+    return bpm;
+}
+
+void DelayAudioProcessor::setTappedBpm (float bpm) noexcept
+{
+    tappedBpm.store (static_cast<float> (DelayDesign::clampBpm (bpm)), std::memory_order_relaxed);
+}
+
+float DelayAudioProcessor::getAppliedBpm() const noexcept
+{
+    return appliedBpm.load (std::memory_order_relaxed);
 }
 
 void DelayAudioProcessor::settleClocks (float primarySamples, float dottedSamples) noexcept
@@ -329,15 +362,35 @@ juce::AudioProcessorEditor* DelayAudioProcessor::createEditor()
 
 void DelayAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty (DelayDesign::tappedBpmProperty,
+                       tappedBpm.load (std::memory_order_relaxed),
+                       nullptr);
+
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void DelayAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto tree = juce::ValueTree::fromXml (*xml);
+            const auto stored = static_cast<double> (tree.getProperty (DelayDesign::tappedBpmProperty,
+                                                                       DelayDesign::fallbackBpm));
+            tappedBpm.store (static_cast<float> (DelayDesign::clampBpm (stored)), std::memory_order_relaxed);
+
+            // Presets saved before Sync have no PARAM child. Force Host so they stay on the playhead.
+            const auto hasSync = treeHasParameter (tree, DelayDesign::syncId);
+            apvts.replaceState (tree);
+
+            if (! hasSync)
+                if (auto* parameter = apvts.getParameter (DelayDesign::syncId))
+                    parameter->setValueNotifyingHost (1.0f);
+        }
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

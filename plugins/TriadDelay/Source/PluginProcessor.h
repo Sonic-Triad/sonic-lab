@@ -39,6 +39,10 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Message thread only. The audio thread reads the atomic from readBpm().
+    void setTappedBpm (float bpm) noexcept;
+    float getAppliedBpm() const noexcept;
+
     juce::AudioProcessorValueTreeState apvts;
 
     SpectrumTap inputTap, outputTap;
@@ -72,6 +76,10 @@ private:
     std::atomic<float>* toneParam     = nullptr;
     std::atomic<float>* modParam      = nullptr;
     std::atomic<float>* stackParam    = nullptr;
+    std::atomic<float>* syncParam     = nullptr;
+
+    std::atomic<float> tappedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
+    mutable std::atomic<float> appliedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
 
     std::array<DelayLine, numTaps> delays;
     std::array<juce::dsp::StateVariableTPTFilter<float>, numTaps> highPass;

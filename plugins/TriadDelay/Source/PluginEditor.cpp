@@ -88,11 +88,174 @@ void DelayAudioProcessorEditor::StackSwitch::paint (juce::Graphics& g)
     drawLabel (true, "STACK");
 }
 
+DelayAudioProcessorEditor::SyncSwitch::SyncSwitch (DelayAudioProcessor& delayProcessor)
+    : parameter (*dynamic_cast<juce::AudioParameterBool*> (delayProcessor.apvts.getParameter (DelayDesign::syncId)))
+{
+    host = parameter.get();
+    startTimerHz (30);
+}
+
+void DelayAudioProcessorEditor::SyncSwitch::timerCallback()
+{
+    const auto on = parameter.get();
+
+    if (on != host)
+    {
+        host = on;
+        repaint();
+    }
+}
+
+void DelayAudioProcessorEditor::SyncSwitch::mouseDown (const juce::MouseEvent& event)
+{
+    const auto next = event.position.x < static_cast<float> (getWidth()) * 0.5f;
+
+    if (next == host)
+        return;
+
+    parameter.beginChangeGesture();
+    parameter.setValueNotifyingHost (next ? 1.0f : 0.0f);
+    parameter.endChangeGesture();
+
+    host = next;
+    repaint();
+}
+
+void DelayAudioProcessorEditor::SyncSwitch::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    const auto inset = bounds.reduced (3.0f);
+    const auto halfWidth = inset.getWidth() * 0.5f;
+    const auto selected = inset.withWidth (halfWidth)
+                               .withX (host ? inset.getX() : inset.getX() + halfWidth);
+
+    g.setColour (TriadColours::panelEdge);
+    g.fillRoundedRectangle (bounds, 8.0f);
+
+    g.setColour (TriadColours::gold.withAlpha (0.18f));
+    g.fillRoundedRectangle (selected, 6.0f);
+    g.setColour (TriadColours::gold.withAlpha (0.85f));
+    g.drawRoundedRectangle (selected, 6.0f, 1.0f);
+
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
+
+    auto drawLabel = [&] (bool isHost, const juce::String& text)
+    {
+        const auto area = bounds.withWidth (bounds.getWidth() * 0.5f)
+                                .withX (isHost ? bounds.getX() : bounds.getCentreX());
+        g.setColour (isHost == host ? TriadColours::goldLight : TriadColours::textDim);
+        g.drawText (text, area, juce::Justification::centred);
+    };
+
+    drawLabel (true, "HOST");
+    drawLabel (false, "TAP");
+}
+
+DelayAudioProcessorEditor::TapPad::TapPad (DelayAudioProcessor& delayProcessor)
+    : processor (delayProcessor),
+      sync (*dynamic_cast<juce::AudioParameterBool*> (delayProcessor.apvts.getParameter (DelayDesign::syncId)))
+{
+    shownBpm = processor.getAppliedBpm();
+    startTimerHz (30);
+}
+
+void DelayAudioProcessorEditor::TapPad::timerCallback()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto lit = now < blinkUntilMs;
+    const auto bpm = processor.getAppliedBpm();
+
+    if (lit != blinking || std::abs (bpm - shownBpm) > 0.05f)
+    {
+        blinking = lit;
+        shownBpm = bpm;
+        repaint();
+    }
+}
+
+void DelayAudioProcessorEditor::TapPad::mouseDown (const juce::MouseEvent&)
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    blinkUntilMs = now + 100.0;
+    blinking = true;
+
+    if (count == 0 || now - lastMs > DelayDesign::tapResetMs)
+    {
+        count = 1;
+        times[0] = now;
+    }
+    else
+    {
+        if (count < DelayDesign::tapHistory)
+        {
+            times[static_cast<size_t> (count)] = now;
+            ++count;
+        }
+        else
+        {
+            for (int index = 1; index < DelayDesign::tapHistory; ++index)
+                times[static_cast<size_t> (index - 1)] = times[static_cast<size_t> (index)];
+
+            times[DelayDesign::tapHistory - 1] = now;
+        }
+
+        auto sum = 0.0;
+
+        for (int index = 1; index < count; ++index)
+            sum += times[static_cast<size_t> (index)] - times[static_cast<size_t> (index - 1)];
+
+        const auto meanSeconds = (sum / static_cast<double> (count - 1)) / 1000.0;
+        processor.setTappedBpm (static_cast<float> (DelayDesign::clampBpm (60.0 / meanSeconds)));
+
+        // The switch is the way back to the host. A completed tap selects Tap.
+        if (sync.get())
+        {
+            sync.beginChangeGesture();
+            sync.setValueNotifyingHost (0.0f);
+            sync.endChangeGesture();
+        }
+    }
+
+    lastMs = now;
+    repaint();
+}
+
+void DelayAudioProcessorEditor::TapPad::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+
+    g.setColour (TriadColours::panelEdge);
+    g.fillRoundedRectangle (bounds, 8.0f);
+    g.setColour (sync.get() ? TriadColours::gold.withAlpha (0.45f)
+                            : TriadColours::gold.withAlpha (0.85f));
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
+
+    const auto led = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ 12.0f, bounds.getCentreY() });
+
+    if (blinking)
+        g.setColour (TriadColours::goldLight);
+    else if (! sync.get())
+        g.setColour (TriadColours::gold);
+    else
+        g.setColour (TriadColours::textDim.withAlpha (0.35f));
+
+    g.fillEllipse (led);
+
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.16f));
+    g.setColour (TriadColours::goldLight);
+
+    auto text = bounds.withTrimmedLeft (20.0f).withTrimmedRight (6.0f);
+    g.drawText ("TAP", text.removeFromLeft (text.getWidth() * 0.46f), juce::Justification::centredLeft);
+    g.drawText (juce::String (juce::roundToInt (shownBpm)), text, juce::Justification::centredRight);
+}
+
 DelayAudioProcessorEditor::DelayAudioProcessorEditor (DelayAudioProcessor& delayProcessor)
     : AudioProcessorEditor (&delayProcessor),
       header ("Delay", "Dotted eighth  /  host tempo", margin),
       analyzer (delayProcessor.inputTap, delayProcessor.outputTap, [&delayProcessor] { return delayProcessor.getSampleRate(); }),
       stack (delayProcessor),
+      sync (delayProcessor),
+      tap (delayProcessor),
       division   (delayProcessor.apvts, DelayDesign::divisionId, "Division",   ""),
       feedback   (delayProcessor.apvts, DelayDesign::feedbackId, "Feedback",   ""),
       mix        (delayProcessor.apvts, DelayDesign::mixId,      "Mix",        "%"),
@@ -102,6 +265,8 @@ DelayAudioProcessorEditor::DelayAudioProcessorEditor (DelayAudioProcessor& delay
     addAndMakeVisible (header);
     addAndMakeVisible (analyzer);
     addAndMakeVisible (stack);
+    addAndMakeVisible (sync);
+    addAndMakeVisible (tap);
 
     for (auto* knob : { &division, &feedback, &mix, &tone, &modulation })
     {
@@ -150,7 +315,20 @@ void DelayAudioProcessorEditor::resized()
 
     auto inner = controlsArea.reduced (margin, 0).withTrimmedBottom (margin);
     auto stackRow = inner.removeFromTop (44);
-    stack.setBounds (stackRow.withSizeKeepingCentre (280, 32));
+    constexpr int rowHeight = 32;
+    constexpr int stackWidth = 280;
+    constexpr int syncWidth = 150;
+    constexpr int tapWidth = 112;
+    const auto controlY = stackRow.getY() + (stackRow.getHeight() - rowHeight) / 2;
+    const auto stackX = stackRow.getCentreX() - stackWidth / 2;
+    stack.setBounds (stackX, controlY, stackWidth, rowHeight);
+
+    const auto syncX = stackRow.getX() + (stackX - stackRow.getX() - syncWidth) / 2;
+    sync.setBounds (syncX, controlY, syncWidth, rowHeight);
+
+    const auto right = stackX + stackWidth;
+    const auto tapX = right + (stackRow.getRight() - right - tapWidth) / 2;
+    tap.setBounds (tapX, controlY, tapWidth, rowHeight);
 
     auto knobs = inner.reduced (8, 6);
     const auto columnWidth = knobs.getWidth() / 5;

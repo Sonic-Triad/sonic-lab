@@ -2,6 +2,8 @@
 
 #include "PluginProcessor.h"
 
+#include <array>
+
 class DelayAudioProcessorEditor final : public juce::AudioProcessorEditor
 {
 public:
@@ -30,6 +32,46 @@ private:
         bool displayed = false;
     };
 
+    // Host follows the playhead. Tap uses the BPM published by the pad.
+    class SyncSwitch final : public juce::Component,
+                             private juce::Timer
+    {
+    public:
+        explicit SyncSwitch (DelayAudioProcessor&);
+
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+
+    private:
+        void timerCallback() override;
+
+        juce::AudioParameterBool& parameter;
+        bool host = true;
+    };
+
+    // Quarter-note tap. Timestamps stay here; only the finished BPM crosses to the processor.
+    class TapPad final : public juce::Component,
+                         private juce::Timer
+    {
+    public:
+        explicit TapPad (DelayAudioProcessor&);
+
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+
+    private:
+        void timerCallback() override;
+
+        DelayAudioProcessor& processor;
+        juce::AudioParameterBool& sync;
+        std::array<double, DelayDesign::tapHistory> times {};
+        int count = 0;
+        double lastMs = 0.0;
+        double blinkUntilMs = 0.0;
+        float shownBpm = static_cast<float> (DelayDesign::fallbackBpm);
+        bool blinking = false;
+    };
+
     struct Knob
     {
         Knob (juce::AudioProcessorValueTreeState& state, const juce::String& paramId,
@@ -45,6 +87,8 @@ private:
 
     SpectrumAnalyzer analyzer;
     StackSwitch stack;
+    SyncSwitch sync;
+    TapPad tap;
     Knob division, feedback, mix, tone, modulation;
 
     juce::Rectangle<int> controlsArea;
