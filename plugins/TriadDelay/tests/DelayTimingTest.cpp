@@ -336,6 +336,39 @@ namespace
         if (maxAbs > 2.0f)
             fail ("tempo jump peak " + std::to_string (maxAbs));
     }
+
+    void testTappedTempo()
+    {
+        HostTempo tempo;
+        tempo.bpm = 120.0;
+
+        // Quarter note. Inject before prepare so the clocks snap instead of crossfading.
+        constexpr int total = 48000;
+        constexpr int tappedSamples = 28800; // 60/100 s at 48 kHz
+        constexpr int hostSamples = 24000;   // 60/120 s at 48 kHz
+
+        {
+            auto processor = makeProcessor (1);
+            processor->setTappedBpm (100.0f);
+            setRaw (*processor, DelayDesign::syncId, 0.0f);
+            prepareRhythm (*processor, tempo, DelayDesign::divisionQuarter, 0.0f, 1.0f, DelayDesign::maxToneHz, 0.0f, false);
+            const auto capture = render (*processor, 1, total, [] (int index) { return index == 0 ? 1.0f : 0.0f; });
+
+            if (! capture.finite)
+                fail ("tapped tempo impulse was not finite");
+
+            expectPeakAt (capture, 0, total, tappedSamples, "tapped 100 BPM quarter");
+        }
+
+        {
+            auto processor = makeProcessor (1);
+            processor->setTappedBpm (100.0f);
+            setRaw (*processor, DelayDesign::syncId, 1.0f);
+            prepareRhythm (*processor, tempo, DelayDesign::divisionQuarter, 0.0f, 1.0f, DelayDesign::maxToneHz, 0.0f, false);
+            const auto capture = render (*processor, 1, total, [] (int index) { return index == 0 ? 1.0f : 0.0f; });
+            expectPeakAt (capture, 0, total, hostSamples, "host wins while synced");
+        }
+    }
 }
 
 int main()
@@ -346,6 +379,7 @@ int main()
     testFeedbackDecay();
     testNoRunaway();
     testTempoJump();
+    testTappedTempo();
 
     if (failures == 0)
     {

@@ -13,6 +13,15 @@ namespace DelayDesign
     inline constexpr const char* toneId     = "tone";
     inline constexpr const char* modId      = "mod";
     inline constexpr const char* stackId    = "stack";
+    inline constexpr const char* syncId     = "sync";
+
+    // Not a parameter. Stored on the plugin state tree and published through an atomic.
+    inline constexpr const char* tappedBpmProperty = "tappedBpm";
+
+    // Message-thread tap window. Four stamps, so three intervals. A gap longer than
+    // this restarts the window; a quarter at the 80 BPM floor is 0.75 s.
+    inline constexpr int tapHistory    = 4;
+    inline constexpr double tapResetMs = 2000.0;
 
     inline constexpr int divisionEighth  = 0;
     inline constexpr int divisionDotted  = 1;
