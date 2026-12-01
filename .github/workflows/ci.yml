@@ -24,7 +24,7 @@ jobs:
       CCACHE_COMPRESS: "1"
       CCACHE_SLOPPINESS: pch_defines,time_macros
       CMAKE_BUILD_PARALLEL_LEVEL: "2"
-      SONIC_LAB_CMAKE_ARGS: "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSONIC_LAB_ENABLE_LTO=OFF -DSONIC_LAB_BUILD_SNAPSHOT_TOOL=ON"
+      SONIC_LAB_CMAKE_ARGS: "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSONIC_LAB_ENABLE_LTO=OFF -DSONIC_LAB_BUILD_SNAPSHOT_TOOL=ON -DSONIC_LAB_BUILD_DSP_TESTS=ON"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -57,6 +57,16 @@ jobs:
 
       - name: Editor snapshots
         run: scripts/ci_snapshot.sh
+
+      - name: DSP tests
+        run: |
+          cmake --build build --target TriadCompGainTest
+          build_type=Release
+          cache_type=$(grep '^CMAKE_BUILD_TYPE:' build/CMakeCache.txt || true)
+          if [[ "$cache_type" == *=* ]]; then
+            build_type="${cache_type#*=}"
+          fi
+          build/plugins/TriadComp/TriadCompGainTest_artefacts/${build_type}/TriadCompGainTest
 
       - name: ccache stats
         if: always()
