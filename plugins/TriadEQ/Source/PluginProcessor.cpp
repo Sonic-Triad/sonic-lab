@@ -1,11 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "EqDesign.h"
 
 namespace
 {
-    constexpr double smoothSeconds = 0.05;
-
     juce::NormalisableRange<float> gainRange()
     {
         return { EqDesign::minGainDb, EqDesign::maxGainDb };
@@ -18,12 +15,12 @@ EqAudioProcessor::EqAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "Parameters", createParameterLayout())
 {
-    lowCutParam  = apvts.getRawParameterValue (EqDesign::lowCutId);
-    bodyParam    = apvts.getRawParameterValue (EqDesign::bodyId);
-    midFreqParam = apvts.getRawParameterValue (EqDesign::midFreqId);
-    midGainParam = apvts.getRawParameterValue (EqDesign::midGainId);
-    airParam     = apvts.getRawParameterValue (EqDesign::airId);
-    levelParam   = apvts.getRawParameterValue (EqDesign::levelId);
+    core.setParameters (apvts.getRawParameterValue (EqDesign::lowCutId),
+                        apvts.getRawParameterValue (EqDesign::bodyId),
+                        apvts.getRawParameterValue (EqDesign::midFreqId),
+                        apvts.getRawParameterValue (EqDesign::midGainId),
+                        apvts.getRawParameterValue (EqDesign::airId),
+                        apvts.getRawParameterValue (EqDesign::levelId));
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EqAudioProcessor::createParameterLayout()
@@ -59,37 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EqAudioProcessor::createPara
 void EqAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     const auto numChannels = static_cast<juce::uint32> (juce::jmax (getTotalNumInputChannels(), getTotalNumOutputChannels()));
-    const juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), numChannels };
-
-    lowCutHz.reset (sampleRate, smoothSeconds);
-    bodyDb.reset (sampleRate, smoothSeconds);
-    midHz.reset (sampleRate, smoothSeconds);
-    midDb.reset (sampleRate, smoothSeconds);
-    airDb.reset (sampleRate, smoothSeconds);
-
-    lowCutHz.setCurrentAndTargetValue (lowCutParam->load());
-    bodyDb.setCurrentAndTargetValue (bodyParam->load());
-    midHz.setCurrentAndTargetValue (midFreqParam->load());
-    midDb.setCurrentAndTargetValue (midGainParam->load());
-    airDb.setCurrentAndTargetValue (airParam->load());
-
-    highPass.setType (juce::dsp::StateVariableTPTFilterType::highpass);
-    highPass.setResonance (EqDesign::butterworthQ);
-    highPass.setCutoffFrequency (EqDesign::clampFrequency (sampleRate, lowCutHz.getCurrentValue()));
-    highPass.prepare (spec);
-
-    updateIirCoefficients (bodyDb.getCurrentValue(), midHz.getCurrentValue(),
-                           midDb.getCurrentValue(), airDb.getCurrentValue());
-
-    body.prepare (spec);
-    mid.prepare (spec);
-    air.prepare (spec);
-
-    outputGain.setRampDurationSeconds (smoothSeconds);
-    outputGain.prepare (spec);
-    outputGain.setGainDecibels (levelParam->load());
-
-    updateParameters();
+    core.prepare (sampleRate, samplesPerBlock, numChannels);
     reset();
 }
 
@@ -108,30 +75,6 @@ bool EqAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return out == layouts.getMainInputChannelSet();
 }
 
-void EqAudioProcessor::updateParameters()
-{
-    lowCutHz.setTargetValue (lowCutParam->load());
-    bodyDb.setTargetValue (bodyParam->load());
-    midHz.setTargetValue (midFreqParam->load());
-    midDb.setTargetValue (midGainParam->load());
-    airDb.setTargetValue (airParam->load());
-    outputGain.setGainDecibels (levelParam->load());
-}
-
-void EqAudioProcessor::updateIirCoefficients (float bodyGainDb, float midFreqHz, float midGainDb, float airGainDb)
-{
-    const auto sampleRate = getSampleRate();
-
-    if (sampleRate <= 0.0)
-        return;
-
-    // Assign into the existing coefficient object. After prepare() the array
-    // has spare capacity, so this does not allocate on the audio thread.
-    *body.state = EqDesign::bodyCoefficients (sampleRate, bodyGainDb);
-    *mid.state  = EqDesign::midCoefficients (sampleRate, midFreqHz, midGainDb);
-    *air.state  = EqDesign::airCoefficients (sampleRate, airGainDb);
-}
-
 void EqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -139,54 +82,17 @@ void EqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     for (auto i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    updateParameters();
+    core.updateParameters();
 
     juce::dsp::AudioBlock<float> block (buffer);
-    juce::dsp::ProcessContextReplacing<float> context (block);
-
     inputTap.push (block);
-
-    const auto numSamples = block.getNumSamples();
-
-    if (lowCutHz.isSmoothing())
-    {
-        const auto sampleRate = getSampleRate();
-
-        for (size_t i = 0; i < numSamples; ++i)
-        {
-            highPass.setCutoffFrequency (EqDesign::clampFrequency (sampleRate, lowCutHz.getNextValue()));
-
-            for (size_t ch = 0; ch < block.getNumChannels(); ++ch)
-                block.setSample (static_cast<int> (ch), static_cast<int> (i),
-                                 highPass.processSample (static_cast<int> (ch), block.getSample (static_cast<int> (ch), static_cast<int> (i))));
-        }
-    }
-    else
-    {
-        highPass.setCutoffFrequency (EqDesign::clampFrequency (getSampleRate(), lowCutHz.getTargetValue()));
-        highPass.process (context);
-    }
-
-    updateIirCoefficients (bodyDb.skip (static_cast<int> (numSamples)),
-                           midHz.skip (static_cast<int> (numSamples)),
-                           midDb.skip (static_cast<int> (numSamples)),
-                           airDb.skip (static_cast<int> (numSamples)));
-
-    body.process (context);
-    mid.process (context);
-    air.process (context);
-    outputGain.process (context);
-
+    core.process (block);
     outputTap.push (block);
 }
 
 void EqAudioProcessor::reset()
 {
-    highPass.reset();
-    body.reset();
-    mid.reset();
-    air.reset();
-    outputGain.reset();
+    core.reset();
 }
 
 juce::AudioProcessorEditor* EqAudioProcessor::createEditor()

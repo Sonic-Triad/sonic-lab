@@ -1,10 +1,8 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_dsp/juce_dsp.h>
+#include <triad_dsp/CompCore.h>
 #include <triad_shared/triad_shared.h>
-
-#include "CompDesign.h"
 
 class CompAudioProcessor final : public juce::AudioProcessor
 {
@@ -46,28 +44,8 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    void updateParameters();
-    void clearDynamics() noexcept;
-    float advanceEnvelope (float meanSquare, const CompDesign::ModeSettings& settings, const CompDesign::SqueezeLaw& law) noexcept;
 
-    std::atomic<float>* modeParam    = nullptr;
-    std::atomic<float>* squeezeParam = nullptr;
-    std::atomic<float>* blendParam   = nullptr;
-    std::atomic<float>* levelParam   = nullptr;
-
-    juce::dsp::StateVariableTPTFilter<float> sidechain;
-
-    juce::SmoothedValue<float> modeMix  { 0.0f };
-    juce::SmoothedValue<float> squeeze  { CompDesign::defaultSqueeze };
-    juce::SmoothedValue<float> blend    { CompDesign::defaultBlend };
-    juce::SmoothedValue<float> levelDb  { CompDesign::defaultLevelDb };
-
-    double preparedSampleRate = 48000.0;
-    float appliedCutoffHz = -1.0f;
-    float envelopeDb = 0.0f;
-    float peakDb = CompDesign::detectorFloorDb;
-    float power = 0.0f;
-    float releaseMs = CompDesign::strumSettings.releaseSlowMs;
+    CompCore core;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompAudioProcessor)
 };

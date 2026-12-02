@@ -52,6 +52,7 @@ function(triad_add_plugin target)
     target_link_libraries(${target}
         PRIVATE
             triad_shared
+            triad_dsp
             juce::juce_audio_utils
             juce::juce_dsp
         PUBLIC
@@ -76,6 +77,7 @@ function(triad_add_plugin target)
         target_link_libraries(${target}Snapshot
             PRIVATE
                 triad_shared
+                triad_dsp
                 juce::juce_audio_utils
                 juce::juce_dsp
                 juce::juce_recommended_config_flags
