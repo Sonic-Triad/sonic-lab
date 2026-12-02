@@ -24,3 +24,4 @@ END_JUCE_MODULE_DECLARATION
 #include "ui/TriadLookAndFeel.h"
 #include "ui/TriadHeader.h"
 #include "ui/SpectrumAnalyzer.h"
+#include "ui/GainReductionMeter.h"

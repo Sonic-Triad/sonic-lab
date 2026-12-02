@@ -1,10 +1,11 @@
 #include "GainReductionMeter.h"
+#include "TriadLookAndFeel.h"
 
 namespace
 {
-    constexpr float rangeDb = 24.0f;
-    constexpr float releaseDbPerFrame = 1.5f;
-    constexpr juce::uint32 decayIntervalMs = 30;
+    constexpr float meterRangeDb = 24.0f;
+    constexpr float meterReleaseDbPerFrame = 1.5f;
+    constexpr juce::uint32 meterDecayIntervalMs = 30;
 }
 
 GainReductionMeter::GainReductionMeter (GainReductionTap& source)
@@ -46,9 +47,9 @@ void GainReductionMeter::ingest()
         return;
     }
 
-    if (now - lastChangeMs >= decayIntervalMs)
+    if (now - lastChangeMs >= meterDecayIntervalMs)
     {
-        displayedDb = juce::jmin (0.0f, displayedDb + releaseDbPerFrame);
+        displayedDb = juce::jmin (0.0f, displayedDb + meterReleaseDbPerFrame);
         lastChangeMs = now;
     }
 }
@@ -75,7 +76,7 @@ void GainReductionMeter::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.14f));
     g.drawText ("GR", labelArea, juce::Justification::centredLeft);
 
-    const auto shown = juce::jlimit (-rangeDb, 0.0f, displayedDb);
+    const auto shown = juce::jlimit (-meterRangeDb, 0.0f, displayedDb);
     g.setColour (colours.text);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText (juce::String (shown, 1), valueArea, juce::Justification::centredRight);
@@ -90,9 +91,9 @@ void GainReductionMeter::paint (juce::Graphics& g)
         for (int i = 0; i < historyCount; ++i)
         {
             const auto index = (historyWrite - historyCount + i + historySize) % historySize;
-            const auto gr = juce::jlimit (-rangeDb, 0.0f, history[static_cast<size_t> (index)]);
+            const auto gr = juce::jlimit (-meterRangeDb, 0.0f, history[static_cast<size_t> (index)]);
             const auto x = traceArea.getX() + traceArea.getWidth() * (static_cast<float> (i) / span);
-            const auto y = juce::jmap (gr, 0.0f, -rangeDb, traceArea.getY(), traceArea.getBottom());
+            const auto y = juce::jmap (gr, 0.0f, -meterRangeDb, traceArea.getY(), traceArea.getBottom());
             const juce::Point<float> point { x, y };
 
             if (i == 0)
@@ -108,7 +109,7 @@ void GainReductionMeter::paint (juce::Graphics& g)
     g.setColour (colours.meterTrack);
     g.fillRoundedRectangle (track, 2.0f);
 
-    const auto amount = shown / -rangeDb;
+    const auto amount = shown / -meterRangeDb;
     if (amount > 0.0f)
     {
         auto filled = track;

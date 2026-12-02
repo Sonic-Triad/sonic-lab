@@ -10,6 +10,7 @@ and a common set of Triad branding, styling and analysis code.
 | Triad EQ | [`plugins/TriadEQ`](plugins/TriadEQ) | `aufx Eq01 Trdt` | Guitar EQ: low cut (40–200 Hz), body, sweepable mid and air, response curve over the live input/output spectrum |
 | Triad Delay | [`plugins/TriadDelay`](plugins/TriadDelay) | `aufx Dly1 Trdt` | Guitar delay: host-synced dotted eighth, feedback, mix, tone, modulation, and a stacked eighth/dotted-eighth |
 | Triad Comp | [`plugins/TriadComp`](plugins/TriadComp) | `aufx Cmp1 Trdt` | Guitar compressor: Strum and Sustain, Squeeze macro, parallel blend, program-dependent release, gain-reduction meter |
+| Triad Rig | [`plugins/TriadRig`](plugins/TriadRig) | `aufx Rig1 Trdt` | One window for the guitar chain: Overdrive, EQ, Comp, then Delay |
 
 ![Triad Overdrive](plugins/TriadOverdrive/screenshot.png)
 
@@ -19,9 +20,10 @@ and a common set of Triad branding, styling and analysis code.
 CMakeLists.txt          builds JUCE, the shared module and every plugin
 cmake/TriadPlugin.cmake triad_add_plugin(): Triad defaults for each plugin
 external/JUCE/          JUCE, a git submodule pinned to a release tag
+shared/triad_dsp/       DSP cores shared by the plugins and Triad Rig
 shared/triad_shared/    JUCE module shared by all plugins
-  ui/                     TriadLookAndFeel, TriadHeader, SpectrumAnalyzer
-  dsp/                    SpectrumTap (audio thread -> UI sample handoff)
+  ui/                     TriadLookAndFeel, TriadHeader, SpectrumAnalyzer, GainReductionMeter
+  dsp/                    SpectrumTap, GainReductionTap
 shared/assets/          Triad logo, embedded as TriadAssets
 plugins/<Name>/         one folder per plugin: CMakeLists.txt + Source/
 tools/EditorSnapshot/   renders a plugin's window to a PNG (optional)
@@ -94,6 +96,8 @@ cmake --build build-snapshot --target TriadDelaySnapshot
 build-snapshot/plugins/TriadDelay/TriadDelaySnapshot_artefacts/Release/TriadDelaySnapshot out.png mix=0.45 feedback=0.4 tone=0.55 mod=0.3 stack=1
 cmake --build build-snapshot --target TriadCompSnapshot
 build-snapshot/plugins/TriadComp/TriadCompSnapshot_artefacts/Release/TriadCompSnapshot out.png squeeze=0.85 blend=0.65 mode=1
+cmake --build build-snapshot --target TriadRigSnapshot
+build-snapshot/plugins/TriadRig/TriadRigSnapshot_artefacts/Release/TriadRigSnapshot out.png od_drive=0.7 eq_midGain=0.75 comp_squeeze=0.8 comp_mode=1 dly_mix=0.5 dly_stack=1
 ```
 
 Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz. For Triad Comp, `mode=0` is Strum and `mode=1` is Sustain. `theme=light` or `theme=dark` selects the palette without writing the shared preference. CI saves both `<Plugin>.png` (dark) and `<Plugin>-light.png`.

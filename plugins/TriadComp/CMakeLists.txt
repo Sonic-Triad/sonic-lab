@@ -5,8 +5,7 @@ triad_add_plugin(TriadComp
     BUNDLE_SUFFIX comp
     SOURCES
         Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp
-        Source/GainReductionMeter.cpp)
+        Source/PluginEditor.cpp)
 
 option(SONIC_LAB_BUILD_DSP_TESTS "Build the Triad Comp offline gain-reduction test" OFF)
 
@@ -16,7 +15,6 @@ if(SONIC_LAB_BUILD_DSP_TESTS)
     target_sources(TriadCompGainTest PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/GainReductionMeter.cpp
         tests/GainReductionTest.cpp)
 
     target_include_directories(TriadCompGainTest PRIVATE

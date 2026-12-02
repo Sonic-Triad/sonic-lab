@@ -1,6 +1,5 @@
 #pragma once
 
-#include "GainReductionMeter.h"
 #include "PluginProcessor.h"
 
 class CompAudioProcessorEditor final : public juce::AudioProcessorEditor

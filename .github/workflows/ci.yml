@@ -97,3 +97,13 @@ jobs:
             build_type="${cache_type#*=}"
           fi
           build/plugins/TriadDelay/TriadDelayTimingTest_artefacts/${build_type}/TriadDelayTimingTest
+
+      - name: Rig DSP test
+        run: |
+          cmake --build build --target TriadRigChainTest
+          build_type=Release
+          cache_type=$(grep '^CMAKE_BUILD_TYPE:' build/CMakeCache.txt || true)
+          if [[ "$cache_type" == *=* ]]; then
+            build_type="${cache_type#*=}"
+          fi
+          build/plugins/TriadRig/TriadRigChainTest_artefacts/${build_type}/TriadRigChainTest
