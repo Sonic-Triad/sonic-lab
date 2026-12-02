@@ -1,6 +1,10 @@
 #pragma once
 
-#include <triad_shared/triad_shared.h>
+#include <array>
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "../dsp/GainReductionTap.h"
 
 // Paints from the tap directly, so a one-shot editor snapshot shows the trace
 // without the snapshot tool knowing this component exists.
