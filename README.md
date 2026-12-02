@@ -8,31 +8,33 @@ and a common set of Triad branding, styling and analysis code.
 | --- | --- | --- | --- |
 | Triad Overdrive | [`plugins/TriadOverdrive`](plugins/TriadOverdrive) | `aufx Ovd1 Trdt` | Guitar overdrive: Drive, Tone and Level, 4x-oversampled soft clipping, live input/output spectrum |
 | Triad EQ | [`plugins/TriadEQ`](plugins/TriadEQ) | `aufx Eq01 Trdt` | Guitar EQ: low cut (40–200 Hz), body, sweepable mid and air, response curve over the live input/output spectrum |
-| Triad Delay | [`plugins/TriadDelay`](plugins/TriadDelay) | `aufx Dly1 Trdt` | Guitar delay: host-synced dotted eighth, feedback, mix, tone, modulation, and a stacked eighth/dotted-eighth |
+| Triad Delay | [`plugins/TriadDelay`](plugins/TriadDelay) | `aufx Dly1 Trdt` | Guitar delay: eighth, dotted eighth, or quarter; Host or Tap tempo (tapped BPM is saved in the preset; Sync is not automatable); feedback, mix, tone, modulation, and a stacked eighth/dotted-eighth |
 | Triad Comp | [`plugins/TriadComp`](plugins/TriadComp) | `aufx Cmp1 Trdt` | Guitar compressor: Strum and Sustain, Squeeze macro, parallel blend, program-dependent release, gain-reduction meter |
-| Triad Rig | [`plugins/TriadRig`](plugins/TriadRig) | `aufx Rig1 Trdt` | One window for the guitar chain. Default order is Overdrive, EQ, Comp, then Delay; two other orders keep Delay last |
+| Triad Rig | [`plugins/TriadRig`](plugins/TriadRig) | `aufx Rig1 Trdt` | One window for the chain, with per-module bypass. Orders: Overdrive > EQ > Comp > Delay (default), Comp > Overdrive > EQ > Delay, and Overdrive > Comp > EQ > Delay. Delay stays last |
 
-![Triad Overdrive](plugins/TriadOverdrive/screenshot.png)
+![Triad Overdrive, dark](plugins/TriadOverdrive/screenshot.png)
+![Triad Overdrive, light](plugins/TriadOverdrive/screenshot-light.png)
 
 ## Layout
 
 ```
-CMakeLists.txt          builds JUCE, the shared module and every plugin
-cmake/TriadPlugin.cmake triad_add_plugin(): Triad defaults for each plugin
-external/JUCE/          JUCE, a git submodule pinned to a release tag
-shared/triad_dsp/       DSP cores shared by the plugins and Triad Rig
-shared/triad_shared/    JUCE module shared by all plugins
-  ui/                     TriadLookAndFeel, TriadHeader, SpectrumAnalyzer, GainReductionMeter
-  dsp/                    SpectrumTap, GainReductionTap
-shared/assets/          Triad logo, embedded as TriadAssets
-plugins/<Name>/         one folder per plugin: CMakeLists.txt + Source/
-tools/EditorSnapshot/   renders a plugin's window to a PNG (optional)
-scripts/                build, install and validate
+CMakeLists.txt            builds JUCE, triad_shared, triad_dsp, and every plugin
+cmake/TriadPlugin.cmake   triad_add_plugin(): Triad defaults for each plugin
+.github/workflows/ci.yml  macOS build, auval, snapshots, and DSP tests
+external/JUCE/            JUCE, a git submodule pinned to a release tag
+shared/triad_dsp/         DSP cores shared by the plugins and Triad Rig
+shared/triad_shared/      JUCE module shared by all plugins
+  ui/                       TriadLookAndFeel, TriadHeader, TriadTheme, SpectrumAnalyzer, GainReductionMeter
+  dsp/                      SpectrumTap, GainReductionTap
+shared/assets/            triad_logo.png and triad_logo_light.png, embedded as TriadAssets
+plugins/<Name>/           CMakeLists.txt, Source/, tests/, and optional snapshot.args
+tools/EditorSnapshot/     renders a plugin's window to a PNG (optional)
+scripts/                  build_and_install.sh and ci_snapshot.sh
 ```
 
 ## Requirements
 
-- macOS with the Xcode Command Line Tools (`xcode-select --install`)
+- macOS 11 or later, with the Xcode Command Line Tools (`xcode-select --install`)
 - CMake and Ninja: `brew install cmake ninja`
 
 ## Getting started
@@ -57,6 +59,8 @@ scripts/build_and_install.sh TriadOverdrive
 
 Restart GarageBand afterwards so it picks up the new version.
 
+The header's DARK/LIGHT switch is shared by every plugin. The choice is stored in `~/Library/Application Support/Triad` under the key `theme`. It is not written into plugin state, so presets do not carry it.
+
 ## Adding a plugin
 
 1. Create `plugins/<Name>/` with a `Source/` folder (copying `TriadOverdrive` is the quickest start).
@@ -73,7 +77,7 @@ Restart GarageBand afterwards so it picks up the new version.
            Source/PluginEditor.cpp)
    ```
 
-3. Include `<triad_shared/triad_shared.h>` to use `TriadLookAndFeel`, `TriadHeader`, `SpectrumAnalyzer` and `SpectrumTap`.
+3. Include `<triad_shared/triad_shared.h>` for `TriadLookAndFeel`, `TriadHeader`, `TriadTheme`, `SpectrumAnalyzer`, `GainReductionMeter`, and `SpectrumTap`. Include `<triad_dsp/triad_dsp.h>` for the DSP cores. `triad_add_plugin` links both modules.
 4. Add the plugin to the table above, then run `scripts/build_and_install.sh <Name>`.
 
 The root CMakeLists picks up any folder in `plugins/` that has a `CMakeLists.txt`.
@@ -100,7 +104,13 @@ cmake --build build-snapshot --target TriadRigSnapshot
 build-snapshot/plugins/TriadRig/TriadRigSnapshot_artefacts/Release/TriadRigSnapshot out.png od_drive=0.7 eq_midGain=0.75 comp_squeeze=0.8 comp_mode=1 dly_mix=0.5 dly_stack=1
 ```
 
-Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz. For Triad Comp, `mode=0` is Strum and `mode=1` is Sustain. `theme=light` or `theme=dark` selects the palette without writing the shared preference. CI saves both `<Plugin>.png` (dark) and `<Plugin>-light.png`.
+Parameter values are normalised from 0 to 1. `midGain=0.15` is about −8 dB and `midFreq=0.7` is about 1.7 kHz. For Triad Comp, `mode=0` is Strum and `mode=1` is Sustain. `theme=light` or `theme=dark` selects the palette without writing the shared preference.
+
+`plugins/<Name>/snapshot.args`, when present, is the same normalised `id=value` list. `scripts/ci_snapshot.sh` passes its first line to that plugin's snapshot tool. CI saves both `<Plugin>.png` (dark) and `<Plugin>-light.png`.
+
+## CI and tests
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on macOS for every pull request and every push to `main`. It builds all five Audio Units with LTO off (`SONIC_LAB_ENABLE_LTO=OFF`), ad-hoc signs them, and runs `auval` on each. It renders both snapshot themes and runs `TriadCompGainTest`, `TriadDelayTimingTest`, and `TriadRigChainTest`. Those tests are built when CMake is configured with `-DSONIC_LAB_BUILD_DSP_TESTS=ON`.
 
 ## Distribution
 
