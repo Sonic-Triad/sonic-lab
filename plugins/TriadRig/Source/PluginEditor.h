@@ -5,7 +5,8 @@
 #include <array>
 #include <initializer_list>
 
-class RigAudioProcessorEditor final : public juce::AudioProcessorEditor
+class RigAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                         private juce::Timer
 {
 public:
     explicit RigAudioProcessorEditor (RigAudioProcessor&);
@@ -21,7 +22,8 @@ private:
     struct Knob
     {
         Knob (juce::AudioProcessorValueTreeState& state, const juce::String& paramId,
-              const juce::String& name, const juce::String& suffix, int textBoxWidth);
+              const juce::String& name, const juce::String& suffix, int textBoxWidth,
+              int textBoxHeight = 16, bool emphasis = false);
 
         juce::Slider slider;
         juce::Label label;
@@ -109,6 +111,7 @@ private:
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void setNumber (juce::String next);
 
         juce::Rectangle<int> content() const noexcept { return contentArea; }
 
@@ -118,11 +121,16 @@ private:
         juce::Rectangle<int> contentArea;
     };
 
-    void placeKnobs (juce::Rectangle<int> row, std::initializer_list<Knob*> knobs);
+    void placeKnobs (juce::Rectangle<int> row, std::initializer_list<Knob*> knobs, int labelHeight = 15);
+    void timerCallback() override;
+    void styleOrderBox();
 
     TriadLookAndFeel lookAndFeel;
     TriadHeader header;
     SpectrumAnalyzer analyzer;
+    juce::Label orderLabel;
+    juce::ComboBox orderBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> orderAttachment;
 
     Cell overdriveCell, eqCell, compCell, delayCell;
     ResponseCurve curve;

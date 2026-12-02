@@ -10,7 +10,7 @@ and a common set of Triad branding, styling and analysis code.
 | Triad EQ | [`plugins/TriadEQ`](plugins/TriadEQ) | `aufx Eq01 Trdt` | Guitar EQ: low cut (40–200 Hz), body, sweepable mid and air, response curve over the live input/output spectrum |
 | Triad Delay | [`plugins/TriadDelay`](plugins/TriadDelay) | `aufx Dly1 Trdt` | Guitar delay: host-synced dotted eighth, feedback, mix, tone, modulation, and a stacked eighth/dotted-eighth |
 | Triad Comp | [`plugins/TriadComp`](plugins/TriadComp) | `aufx Cmp1 Trdt` | Guitar compressor: Strum and Sustain, Squeeze macro, parallel blend, program-dependent release, gain-reduction meter |
-| Triad Rig | [`plugins/TriadRig`](plugins/TriadRig) | `aufx Rig1 Trdt` | One window for the guitar chain: Overdrive, EQ, Comp, then Delay |
+| Triad Rig | [`plugins/TriadRig`](plugins/TriadRig) | `aufx Rig1 Trdt` | One window for the guitar chain. Default order is Overdrive, EQ, Comp, then Delay; two other orders keep Delay last |
 
 ![Triad Overdrive](plugins/TriadOverdrive/screenshot.png)
 

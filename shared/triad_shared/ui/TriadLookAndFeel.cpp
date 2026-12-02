@@ -41,15 +41,16 @@ void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     using namespace juce;
 
     const auto& theme = palette();
+    const bool emphasis = static_cast<bool> (slider.getProperties().getWithDefault ("triadEmphasis", false));
 
-    const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (4.0f);
+    const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (emphasis ? 3.0f : 4.0f);
     const auto radius = jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
     const auto angle  = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-    // Value arc: dim track behind the accent fill
-    const auto arcRadius = radius - 3.0f;
-    const auto arcWidth  = 4.0f;
+    // Value arc: dim track behind the accent fill. Emphasised knobs use a thicker, brighter arc.
+    const auto arcRadius = radius - (emphasis ? 4.5f : 3.0f);
+    const auto arcWidth  = emphasis ? 6.5f : 4.0f;
 
     Path track;
     track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
@@ -58,9 +59,20 @@ void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
 
     Path value;
     value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, angle, true);
-    g.setGradientFill (ColourGradient (theme.goldLight, centre.x - radius, centre.y - radius,
-                                       theme.goldDark, centre.x + radius, centre.y + radius, false));
-    g.strokePath (value, PathStrokeType (arcWidth, PathStrokeType::curved, PathStrokeType::rounded));
+
+    if (emphasis)
+    {
+        g.setColour (theme.gold.withAlpha (0.95f));
+        g.strokePath (value, PathStrokeType (arcWidth, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (theme.goldLight);
+        g.strokePath (value, PathStrokeType (2.6f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+    else
+    {
+        g.setGradientFill (ColourGradient (theme.goldLight, centre.x - radius, centre.y - radius,
+                                           theme.goldDark, centre.x + radius, centre.y + radius, false));
+        g.strokePath (value, PathStrokeType (arcWidth, PathStrokeType::curved, PathStrokeType::rounded));
+    }
 
     // Knob body with a soft top-down sheen
     const auto knobRadius = arcRadius - 9.0f;
@@ -87,6 +99,7 @@ void TriadLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
 juce::Label* TriadLookAndFeel::createSliderTextBox (juce::Slider& slider)
 {
     auto* label = LookAndFeel_V4::createSliderTextBox (slider);
-    label->setFont (juce::FontOptions (14.0f));
+    const bool emphasis = static_cast<bool> (slider.getProperties().getWithDefault ("triadEmphasis", false));
+    label->setFont (juce::FontOptions (emphasis ? 16.0f : 14.0f));
     return label;
 }

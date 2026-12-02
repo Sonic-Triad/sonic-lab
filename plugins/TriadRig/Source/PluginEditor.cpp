@@ -18,16 +18,21 @@ RigAudioProcessorEditor::Knob::Knob (juce::AudioProcessorValueTreeState& state,
                                     const juce::String& paramId,
                                     const juce::String& name,
                                     const juce::String& suffix,
-                                    int textBoxWidth)
+                                    int textBoxWidth,
+                                    int textBoxHeight,
+                                    bool emphasis)
     : slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow),
       attachment (state, paramId, slider)
 {
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, textBoxWidth, 16);
+    if (emphasis)
+        slider.getProperties().set ("triadEmphasis", true);
+
+    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, textBoxWidth, textBoxHeight);
     slider.setTextValueSuffix (suffix);
     slider.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
-    label.setFont (juce::FontOptions (11.0f, juce::Font::bold).withKerningFactor (0.12f));
+    label.setFont (juce::FontOptions (emphasis ? 12.5f : 11.0f, juce::Font::bold).withKerningFactor (0.12f));
     label.setColour (juce::Label::textColourId, TriadTheme::get().palette().textDim);
     label.setJustificationType (juce::Justification::centred);
 }
@@ -364,6 +369,15 @@ void RigAudioProcessorEditor::Cell::paint (juce::Graphics& g)
     g.drawText (title, row, juce::Justification::centredLeft);
 }
 
+void RigAudioProcessorEditor::Cell::setNumber (juce::String next)
+{
+    if (number == next)
+        return;
+
+    number = std::move (next);
+    repaint();
+}
+
 void RigAudioProcessorEditor::Cell::resized()
 {
     auto area = getLocalBounds().reduced (12, 8);
@@ -373,7 +387,7 @@ void RigAudioProcessorEditor::Cell::resized()
     contentArea = area;
 }
 
-void RigAudioProcessorEditor::placeKnobs (juce::Rectangle<int> row, std::initializer_list<Knob*> knobs)
+void RigAudioProcessorEditor::placeKnobs (juce::Rectangle<int> row, std::initializer_list<Knob*> knobs, int labelHeight)
 {
     if (knobs.size() == 0)
         return;
@@ -382,8 +396,8 @@ void RigAudioProcessorEditor::placeKnobs (juce::Rectangle<int> row, std::initial
 
     for (auto* knob : knobs)
     {
-        auto column = row.removeFromLeft (columnWidth).reduced (3, 0);
-        knob->label.setBounds (column.removeFromTop (15));
+        auto column = row.removeFromLeft (columnWidth).reduced (2, 0);
+        knob->label.setBounds (column.removeFromTop (labelHeight));
         knob->slider.setBounds (column);
     }
 }
@@ -405,12 +419,12 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
       odDrive (rig.apvts, RigIds::odDrive, "Drive", "%", 64),
       odTone (rig.apvts, RigIds::odTone, "Tone", "%", 64),
       odLevel (rig.apvts, RigIds::odLevel, "Level", " dB", 64),
-      eqLowCut (rig.apvts, RigIds::eqLowCut, "Low Cut", " Hz", 64),
-      eqBody (rig.apvts, RigIds::eqBody, "Body", " dB", 64),
-      eqMidFreq (rig.apvts, RigIds::eqMidFreq, "Mid Freq", " Hz", 64),
-      eqMid (rig.apvts, RigIds::eqMidGain, "Mid", " dB", 64),
-      eqAir (rig.apvts, RigIds::eqAir, "Air", " dB", 64),
-      eqLevel (rig.apvts, RigIds::eqLevel, "Level", " dB", 64),
+      eqLowCut (rig.apvts, RigIds::eqLowCut, "Low Cut", " Hz", 96, 22, true),
+      eqBody (rig.apvts, RigIds::eqBody, "Body", " dB", 96, 22, true),
+      eqMidFreq (rig.apvts, RigIds::eqMidFreq, "Mid Freq", " Hz", 96, 22, true),
+      eqMid (rig.apvts, RigIds::eqMidGain, "Mid", " dB", 96, 22, true),
+      eqAir (rig.apvts, RigIds::eqAir, "Air", " dB", 96, 22, true),
+      eqLevel (rig.apvts, RigIds::eqLevel, "Level", " dB", 96, 22, true),
       squeeze (rig.apvts, RigIds::compSqueeze, "Squeeze", "%", 64),
       blend (rig.apvts, RigIds::compBlend, "Blend", "%", 64),
       level (rig.apvts, RigIds::compLevel, "Level", " dB", 64),
@@ -422,6 +436,16 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
 {
     addAndMakeVisible (header);
     addAndMakeVisible (analyzer);
+
+    orderLabel.setText ("CHAIN", juce::dontSendNotification);
+    orderLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.14f));
+    orderLabel.setJustificationType (juce::Justification::centredRight);
+    orderBox.addItem ("Overdrive  >  EQ  >  Comp  >  Delay", 1);
+    orderBox.addItem ("Comp  >  Overdrive  >  EQ  >  Delay", 2);
+    orderBox.addItem ("Overdrive  >  Comp  >  EQ  >  Delay", 3);
+    orderBox.setScrollWheelEnabled (false);
+    addAndMakeVisible (orderLabel);
+    addAndMakeVisible (orderBox);
 
     for (auto* cell : { &overdriveCell, &eqCell, &compCell, &delayCell })
         addAndMakeVisible (cell);
@@ -444,12 +468,48 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
 
     setLookAndFeel (&lookAndFeel);
     lookAndFeel.attach (*this);
+    orderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (rig.apvts, RigIds::rigOrder, orderBox);
     setSize (editorWidth, editorHeight);
+    startTimerHz (30);
+    timerCallback();
 }
 
 RigAudioProcessorEditor::~RigAudioProcessorEditor()
 {
+    stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void RigAudioProcessorEditor::styleOrderBox()
+{
+    const auto& colours = triadPalette (*this);
+    orderLabel.setColour (juce::Label::textColourId, colours.textDim);
+    orderBox.setColour (juce::ComboBox::backgroundColourId, colours.panel);
+    orderBox.setColour (juce::ComboBox::textColourId, colours.text);
+    orderBox.setColour (juce::ComboBox::outlineColourId, colours.panelEdge);
+    orderBox.setColour (juce::ComboBox::arrowColourId, colours.goldLight);
+    orderBox.setColour (juce::PopupMenu::backgroundColourId, colours.panel);
+    orderBox.setColour (juce::PopupMenu::textColourId, colours.text);
+    orderBox.setColour (juce::PopupMenu::highlightedBackgroundColourId, colours.gold.withAlpha (0.25f));
+    orderBox.setColour (juce::PopupMenu::highlightedTextColourId, colours.goldLight);
+}
+
+void RigAudioProcessorEditor::timerCallback()
+{
+    auto& rig = static_cast<RigAudioProcessor&> (*getAudioProcessor());
+    auto* choice = dynamic_cast<juce::AudioParameterChoice*> (rig.apvts.getParameter (RigIds::rigOrder));
+    const auto index = choice != nullptr ? juce::jlimit (0, 2, choice->getIndex()) : 0;
+
+    static constexpr const char* numbers[3][4] = {
+        { "1", "2", "3", "4" },
+        { "2", "3", "1", "4" },
+        { "1", "3", "2", "4" }
+    };
+
+    overdriveCell.setNumber (numbers[index][0]);
+    eqCell.setNumber (numbers[index][1]);
+    compCell.setNumber (numbers[index][2]);
+    delayCell.setNumber (numbers[index][3]);
 }
 
 void RigAudioProcessorEditor::lookAndFeelChanged()
@@ -462,6 +522,7 @@ void RigAudioProcessorEditor::lookAndFeelChanged()
                         &division, &feedback, &mix, &tone, &modulation })
         knob->label.setColour (juce::Label::textColourId, dim);
 
+    styleOrderBox();
     juce::Component::lookAndFeelChanged();
 }
 
@@ -479,9 +540,16 @@ void RigAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds();
     header.setBounds (area.removeFromTop (headerHeight));
-    area.removeFromTop (8);
-    analyzer.setBounds (area.removeFromTop (128).reduced (margin, 0));
-    area.removeFromTop (8);
+    area.removeFromTop (6);
+    analyzer.setBounds (area.removeFromTop (100).reduced (margin, 0));
+    area.removeFromTop (6);
+
+    auto orderRow = area.removeFromTop (28).reduced (margin, 0);
+    auto orderCluster = orderRow.withSizeKeepingCentre (juce::jmin (520, orderRow.getWidth()), 26);
+    orderLabel.setBounds (orderCluster.removeFromLeft (62));
+    orderCluster.removeFromLeft (8);
+    orderBox.setBounds (orderCluster);
+    area.removeFromTop (6);
 
     auto grid = area.reduced (margin, 0).withTrimmedBottom (margin);
     constexpr int gap = 10;
@@ -507,11 +575,11 @@ void RigAudioProcessorEditor::resized()
     placeKnobs (inCell (overdriveCell), { &odDrive, &odTone, &odLevel });
 
     auto eqArea = inCell (eqCell);
-    curve.setBounds (eqArea.removeFromTop (56));
-    eqArea.removeFromTop (4);
+    curve.setBounds (eqArea.removeFromTop (24));
+    eqArea.removeFromTop (2);
     const auto eqRow = eqArea.getHeight() / 2;
-    placeKnobs (eqArea.removeFromTop (eqRow), { &eqLowCut, &eqBody, &eqMidFreq });
-    placeKnobs (eqArea, { &eqMid, &eqAir, &eqLevel });
+    placeKnobs (eqArea.removeFromTop (eqRow), { &eqLowCut, &eqBody, &eqMidFreq }, 13);
+    placeKnobs (eqArea, { &eqMid, &eqAir, &eqLevel }, 13);
 
     auto compArea = inCell (compCell);
     mode.setBounds (compArea.removeFromTop (30).reduced (36, 0));

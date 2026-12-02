@@ -38,6 +38,14 @@ namespace RigIds
     inline constexpr const char* dlySync     = "dly_sync";
     inline constexpr const char* dlyBypass   = "dly_bypass";
 
+    // Non-automatable. 0 Overdrive > EQ > Comp > Delay,
+    // 1 Comp > Overdrive > EQ > Delay, 2 Overdrive > Comp > EQ > Delay.
+    // Delay stays last. Missing from a saved state means 0.
+    inline constexpr const char* rigOrder = "rig_order";
+    inline constexpr int orderDefault     = 0;
+    inline constexpr int orderCompFirst   = 1;
+    inline constexpr int orderEqAfterComp = 2;
+
     // Not a parameter. Stored on the plugin state tree, same role as Delay's tappedBpm.
     inline constexpr const char* tappedBpmProperty = "dly_tappedBpm";
 }
@@ -87,6 +95,12 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void render (juce::AudioBuffer<float>& buffer, bool hostBypass);
+    void runOverdrive (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
+    void runEq (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
+    void runComp (juce::AudioBuffer<float>& buffer, bool hostBypass);
+    void applyOrderGain (juce::AudioBuffer<float>& buffer);
+    void commitOrderChange();
+    int readOrder() const noexcept;
     double readBpm() const noexcept;
     void alignInput (const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& delayed);
     static void applyBypassMix (juce::AudioBuffer<float>& wet, const juce::AudioBuffer<float>& dry,
@@ -98,6 +112,9 @@ private:
     std::atomic<float>* eqBypassParam = nullptr;
     std::atomic<float>* compBypassParam = nullptr;
     std::atomic<float>* dlyBypassParam = nullptr;
+    std::atomic<float>* orderParam = nullptr;
+
+    int appliedOrder = RigIds::orderDefault;
 
     std::atomic<float> tappedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
     mutable std::atomic<float> appliedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
@@ -116,6 +133,7 @@ private:
 
     juce::SmoothedValue<float> odBypassMix { 0.0f };
     juce::SmoothedValue<float> eqBypassMix { 0.0f };
+    juce::SmoothedValue<float> orderGain { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RigAudioProcessor)
 };

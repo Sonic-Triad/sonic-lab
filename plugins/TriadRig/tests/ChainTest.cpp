@@ -173,13 +173,21 @@ namespace
             ids.push_back (id);
         }
 
-        if (ids.size() != 24)
-            fail ("expected 24 parameters, got " + std::to_string (ids.size()));
+        if (ids.size() != 25)
+            fail ("expected 25 parameters, got " + std::to_string (ids.size()));
 
         auto* sync = dynamic_cast<juce::AudioProcessorParameter*> (processor->apvts.getParameter (RigIds::dlySync));
 
         if (sync == nullptr || sync->isAutomatable())
             fail ("dly_sync should be present and not automatable");
+
+        auto* order = dynamic_cast<juce::AudioProcessorParameter*> (processor->apvts.getParameter (RigIds::rigOrder));
+
+        if (order == nullptr || order->isAutomatable())
+            fail ("rig_order should be present and not automatable");
+
+        if (std::abs (getRaw (*processor, RigIds::rigOrder)) > 0.01f)
+            fail ("default chain order is not Overdrive > EQ > Comp > Delay");
     }
 
     void testHostBypassIsLatencyAligned()
@@ -404,6 +412,99 @@ namespace
         if (peakIn (samples, 0, static_cast<int> (samples.size())) > 2.5f)
             fail ("default chain peaked at " + std::to_string (peakIn (samples, 0, static_cast<int> (samples.size()))));
     }
+
+    juce::MemoryBlock stateWithoutOrder (const juce::MemoryBlock& state)
+    {
+        const auto text = juce::String::fromUTF8 (static_cast<const char*> (state.getData()) + 8,
+                                                  static_cast<int> (state.getSize()) - 9);
+        auto xml = juce::parseXML (text);
+
+        if (xml == nullptr)
+        {
+            fail ("could not read plugin state");
+            return {};
+        }
+
+        for (int index = xml->getNumChildElements(); --index >= 0;)
+            if (auto* child = xml->getChildElement (index))
+                if (child->getStringAttribute ("id") == RigIds::rigOrder)
+                    xml->removeChildElement (child, true);
+
+        juce::MemoryBlock out;
+        juce::MemoryOutputStream stream (out, false);
+        stream.writeInt (0x21324356);
+        stream.writeInt (0);
+        xml->writeTo (stream, juce::XmlElement::TextFormat().singleLine());
+        stream.writeByte (0);
+        stream.flush();
+        static_cast<juce::uint32*> (out.getData())[1] = juce::ByteOrder::swapIfBigEndian (static_cast<juce::uint32> (out.getSize()) - 9);
+        return out;
+    }
+
+    void testOrders()
+    {
+        for (int order = 0; order < 3; ++order)
+        {
+            auto processor = makeProcessor (1);
+            setRaw (*processor, RigIds::rigOrder, static_cast<float> (order));
+
+            juce::MemoryBlock state;
+            processor->getStateInformation (state);
+
+            auto restored = makeProcessor (1);
+            setRaw (*restored, RigIds::rigOrder, static_cast<float> ((order + 1) % 3));
+            restored->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+            if (std::abs (getRaw (*restored, RigIds::rigOrder) - static_cast<float> (order)) > 0.01f)
+                fail ("order " + std::to_string (order) + " restored as " + std::to_string (getRaw (*restored, RigIds::rigOrder)));
+
+            restored->prepareToPlay (sampleRate, blockSize);
+            const auto latency = restored->getLatencySamples();
+            const auto samples = render (*restored, 1, blockSize * 30, [] (int index)
+            {
+                const auto phase = juce::MathConstants<double>::twoPi * 220.0 * index / sampleRate;
+                return static_cast<float> (0.2 * std::sin (phase));
+            });
+
+            if (! allFinite (samples))
+                fail ("order " + std::to_string (order) + " was not finite");
+
+            if (restored->getLatencySamples() != latency || latency <= 0)
+                fail ("order " + std::to_string (order) + " changed the reported latency");
+        }
+
+        auto live = makeProcessor (1);
+        live->prepareToPlay (sampleRate, blockSize);
+        const auto latency = live->getLatencySamples();
+
+        for (int order = 1; order < 3; ++order)
+        {
+            setRaw (*live, RigIds::rigOrder, static_cast<float> (order));
+            const auto samples = render (*live, 1, blockSize * 12, [] (int index)
+            {
+                return index == 0 ? 0.5f : 0.0f;
+            });
+
+            if (! allFinite (samples))
+                fail ("switching to order " + std::to_string (order) + " was not finite");
+
+            if (live->getLatencySamples() != latency)
+                fail ("switching order changed the reported latency");
+        }
+
+        auto legacySource = makeProcessor (1);
+        setRaw (*legacySource, RigIds::rigOrder, static_cast<float> (RigIds::orderEqAfterComp));
+        juce::MemoryBlock legacyState;
+        legacySource->getStateInformation (legacyState);
+        const auto stripped = stateWithoutOrder (legacyState);
+
+        auto legacy = makeProcessor (1);
+        setRaw (*legacy, RigIds::rigOrder, static_cast<float> (RigIds::orderCompFirst));
+        legacy->setStateInformation (stripped.getData(), static_cast<int> (stripped.getSize()));
+
+        if (std::abs (getRaw (*legacy, RigIds::rigOrder)) > 0.01f)
+            fail ("a state without rig_order did not default to Overdrive > EQ > Comp > Delay");
+    }
 }
 
 int main()
@@ -418,6 +519,7 @@ int main()
     testDelayTailRings();
     testStateRoundTrip();
     testChainStaysFinite();
+    testOrders();
 
     if (failures == 0)
     {

@@ -56,6 +56,7 @@ RigAudioProcessor::RigAudioProcessor()
     eqBypassParam   = apvts.getRawParameterValue (RigIds::eqBypass);
     compBypassParam = apvts.getRawParameterValue (RigIds::compBypass);
     dlyBypassParam  = apvts.getRawParameterValue (RigIds::dlyBypass);
+    orderParam      = apvts.getRawParameterValue (RigIds::rigOrder);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout RigAudioProcessor::createParameterLayout()
@@ -133,7 +134,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout RigAudioProcessor::createPar
         std::make_unique<AudioParameterBool> (ParameterID { RigIds::dlyStack, 1 }, "Delay Stack", false),
         std::make_unique<AudioParameterBool> (ParameterID { RigIds::dlySync, 1 }, "Delay Sync", true,
                                               AudioParameterBoolAttributes().withAutomatable (false)),
-        std::make_unique<AudioParameterBool> (ParameterID { RigIds::dlyBypass, 1 }, "Delay Bypass", false)
+        std::make_unique<AudioParameterBool> (ParameterID { RigIds::dlyBypass, 1 }, "Delay Bypass", false),
+        std::make_unique<AudioParameterChoice> (ParameterID { RigIds::rigOrder, 1 }, "Chain Order",
+                                                StringArray { "Overdrive > EQ > Comp > Delay",
+                                                              "Comp > Overdrive > EQ > Delay",
+                                                              "Overdrive > Comp > EQ > Delay" },
+                                                RigIds::orderDefault,
+                                                AudioParameterChoiceAttributes().withAutomatable (false))
     };
 }
 
@@ -170,8 +177,11 @@ void RigAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     odBypassMix.reset (sampleRate, bypassFadeSeconds);
     eqBypassMix.reset (sampleRate, bypassFadeSeconds);
+    orderGain.reset (sampleRate, bypassFadeSeconds);
     odBypassMix.setCurrentAndTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
     eqBypassMix.setCurrentAndTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+    orderGain.setCurrentAndTargetValue (1.0f);
+    appliedOrder = readOrder();
 }
 
 void RigAudioProcessor::releaseResources()
@@ -190,6 +200,8 @@ void RigAudioProcessor::reset()
     latencyWrite = 0;
     odBypassMix.setCurrentAndTargetValue (odBypassMix.getTargetValue());
     eqBypassMix.setCurrentAndTargetValue (eqBypassMix.getTargetValue());
+    appliedOrder = readOrder();
+    orderGain.setCurrentAndTargetValue (1.0f);
 }
 
 bool RigAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -280,6 +292,88 @@ bool RigAudioProcessor::fullyBypassed (const juce::SmoothedValue<float>& bypassM
     return ! bypassMix.isSmoothing() && bypassMix.getCurrentValue() >= 0.999f;
 }
 
+int RigAudioProcessor::readOrder() const noexcept
+{
+    if (orderParam == nullptr)
+        return RigIds::orderDefault;
+
+    return juce::jlimit (RigIds::orderDefault, RigIds::orderEqAfterComp,
+                         juce::roundToInt (orderParam->load()));
+}
+
+void RigAudioProcessor::runOverdrive (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block)
+{
+    alignInput (buffer, alignedDry);
+    overdrive.updateParameters();
+    overdrive.process (block);
+    applyBypassMix (buffer, alignedDry, odBypassMix);
+}
+
+void RigAudioProcessor::runEq (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block)
+{
+    if (! fullyBypassed (eqBypassMix))
+    {
+        const auto numChannels = buffer.getNumChannels();
+        const auto numSamples = buffer.getNumSamples();
+
+        for (int channel = 0; channel < numChannels; ++channel)
+            eqInput.copyFrom (channel, 0, buffer, channel, 0, numSamples);
+
+        eq.updateParameters();
+        eq.process (block);
+        applyBypassMix (buffer, eqInput, eqBypassMix);
+    }
+
+    if (fullyBypassed (eqBypassMix))
+        eq.reset();
+}
+
+void RigAudioProcessor::runComp (juce::AudioBuffer<float>& buffer, bool hostBypass)
+{
+    const auto compBypassed = hostBypass || ! engaged (compBypassParam);
+
+    if (compBypassed)
+    {
+        comp.clearDynamics();
+        gainReductionTap.pushDb (0.0f);
+        return;
+    }
+
+    comp.updateParameters();
+    comp.process (buffer);
+    gainReductionTap.pushDb (comp.getEnvelopeDb());
+}
+
+void RigAudioProcessor::applyOrderGain (juce::AudioBuffer<float>& buffer)
+{
+    const auto numSamples = buffer.getNumSamples();
+    const auto numChannels = buffer.getNumChannels();
+
+    for (int index = 0; index < numSamples; ++index)
+    {
+        const auto gain = orderGain.getNextValue();
+
+        if (gain >= 0.999f)
+            continue;
+
+        for (int channel = 0; channel < numChannels; ++channel)
+            buffer.setSample (channel, index, buffer.getSample (channel, index) * gain);
+    }
+}
+
+void RigAudioProcessor::commitOrderChange()
+{
+    overdrive.reset();
+    eq.reset();
+    comp.reset();
+    gainReductionTap.reset();
+    delay.reset();
+    latencyLine.clear();
+    latencyWrite = 0;
+    appliedOrder = readOrder();
+    orderGain.setTargetValue (1.0f);
+}
+
 void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypass)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -303,49 +397,41 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     {
         odBypassMix.setCurrentAndTargetValue (1.0f);
         eqBypassMix.setCurrentAndTargetValue (1.0f);
+        orderGain.setCurrentAndTargetValue (1.0f);
     }
     else
     {
         odBypassMix.setTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
         eqBypassMix.setTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+
+        if (readOrder() != appliedOrder)
+            orderGain.setTargetValue (0.0f);
     }
 
-    alignInput (buffer, alignedDry);
+    const auto compFirst = appliedOrder == RigIds::orderCompFirst;
+    const auto eqAfterComp = appliedOrder == RigIds::orderEqAfterComp;
 
-    overdrive.updateParameters();
-    overdrive.process (block);
-    applyBypassMix (buffer, alignedDry, odBypassMix);
+    if (compFirst)
+        runComp (buffer, hostBypass);
 
-    if (! fullyBypassed (eqBypassMix))
-    {
-        for (int channel = 0; channel < numChannels; ++channel)
-            eqInput.copyFrom (channel, 0, buffer, channel, 0, numSamples);
+    runOverdrive (buffer, block);
 
-        eq.updateParameters();
-        eq.process (block);
-        applyBypassMix (buffer, eqInput, eqBypassMix);
-    }
+    if (eqAfterComp)
+        runComp (buffer, hostBypass);
 
-    if (fullyBypassed (eqBypassMix))
-        eq.reset();
+    runEq (buffer, block);
 
-    const auto compBypassed = hostBypass || ! engaged (compBypassParam);
-
-    if (compBypassed)
-    {
-        comp.clearDynamics();
-        gainReductionTap.pushDb (0.0f);
-    }
-    else
-    {
-        comp.updateParameters();
-        comp.process (buffer);
-        gainReductionTap.pushDb (comp.getEnvelopeDb());
-    }
+    if (! compFirst && ! eqAfterComp)
+        runComp (buffer, hostBypass);
 
     const auto delayBypassed = hostBypass || ! engaged (dlyBypassParam);
     delay.updateTargets (delayBypassed);
     delay.process (buffer, readBpm());
+
+    applyOrderGain (buffer);
+
+    if (! hostBypass && readOrder() != appliedOrder && ! orderGain.isSmoothing() && orderGain.getCurrentValue() <= 0.001f)
+        commitOrderChange();
 
     outputTap.push (block);
 }
@@ -388,11 +474,16 @@ void RigAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
             tappedBpm.store (static_cast<float> (DelayDesign::clampBpm (stored)), std::memory_order_relaxed);
 
             const auto hasSync = treeHasParameter (tree, RigIds::dlySync);
+            const auto hasOrder = treeHasParameter (tree, RigIds::rigOrder);
             apvts.replaceState (tree);
 
             if (! hasSync)
                 if (auto* parameter = apvts.getParameter (RigIds::dlySync))
                     parameter->setValueNotifyingHost (1.0f);
+
+            if (! hasOrder)
+                if (auto* parameter = apvts.getParameter (RigIds::rigOrder))
+                    parameter->setValueNotifyingHost (0.0f);
         }
     }
 }
