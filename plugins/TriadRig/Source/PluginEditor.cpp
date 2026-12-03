@@ -338,6 +338,112 @@ void RigAudioProcessorEditor::ResponseCurve::paint (juce::Graphics& g)
     g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+RigAudioProcessorEditor::OutputMeter::OutputMeter (RigAudioProcessor& rig)
+    : processor (rig)
+{
+    startTimerHz (30);
+}
+
+void RigAudioProcessorEditor::OutputMeter::timerCallback()
+{
+    repaint();
+}
+
+void RigAudioProcessorEditor::OutputMeter::ingest()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto db = juce::jlimit (-48.0f, 0.0f,
+                                      juce::Decibels::gainToDecibels (processor.takeOutputPeak (channel), -48.0f));
+
+        if (db > levelDb[channel])
+            levelDb[channel] = db;
+        else
+            levelDb[channel] = juce::jmax (db, levelDb[channel] - 2.4f);
+
+        if (db >= holdDb[channel])
+        {
+            holdDb[channel] = db;
+            holdMs[channel] = now;
+        }
+        else if (now - holdMs[channel] > 1000)
+            holdDb[channel] = juce::jmax (db, holdDb[channel] - 1.2f);
+    }
+
+    clipped = processor.isOutputClipping();
+}
+
+void RigAudioProcessorEditor::OutputMeter::mouseDown (const juce::MouseEvent&)
+{
+    processor.resetOutputClip();
+    clipped = false;
+    repaint();
+}
+
+void RigAudioProcessorEditor::OutputMeter::paint (juce::Graphics& g)
+{
+    ingest();
+
+    const auto& colours = triadPalette (*this);
+    const auto bounds = getLocalBounds().toFloat();
+    const auto plot = bounds.reduced (1.0f);
+
+    g.setGradientFill (juce::ColourGradient (colours.plotTop, 0.0f, plot.getY(),
+                                             colours.plotBottom, 0.0f, plot.getBottom(), false));
+    g.fillRoundedRectangle (plot, 8.0f);
+
+    auto content = plot.reduced (10.0f, 4.0f);
+    auto clipArea = content.removeFromRight (46.0f);
+    content.removeFromRight (6.0f);
+    auto valueArea = content.removeFromRight (44.0f);
+    content.removeFromRight (6.0f);
+
+    const auto rowHeight = content.getHeight() * 0.5f;
+    const auto louder = juce::jmax (levelDb[0], levelDb[1]);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        auto row = content.removeFromTop (rowHeight).reduced (0.0f, 1.0f);
+        g.setColour (colours.textDim);
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold).withKerningFactor (0.08f));
+        g.drawText (channel == 0 ? "L" : "R", row.removeFromLeft (14.0f), juce::Justification::centredLeft);
+
+        const auto track = row.withSizeKeepingCentre (row.getWidth(), 5.0f);
+        g.setColour (colours.meterTrack);
+        g.fillRoundedRectangle (track, 2.0f);
+
+        const auto amount = (levelDb[channel] + 48.0f) / 48.0f;
+
+        if (amount > 0.0f)
+        {
+            auto filled = track;
+            filled.setWidth (track.getWidth() * amount);
+            g.setGradientFill (juce::ColourGradient (colours.goldLight, filled.getX(), filled.getY(),
+                                                     colours.goldDark, filled.getRight(), filled.getBottom(), false));
+            g.fillRoundedRectangle (filled, 2.0f);
+        }
+
+        const auto holdX = track.getX() + track.getWidth() * ((holdDb[channel] + 48.0f) / 48.0f);
+        g.setColour (colours.goldLight);
+        g.fillRect (holdX - 1.0f, track.getY() - 1.0f, 2.0f, track.getHeight() + 2.0f);
+    }
+
+    g.setColour (clipped ? colours.goldLight : colours.ledIdle);
+    g.fillRoundedRectangle (clipArea.reduced (1.0f), 5.0f);
+    g.setColour (clipped ? colours.plotBottom : colours.textDim);
+    g.setFont (juce::FontOptions (10.0f, juce::Font::bold).withKerningFactor (0.1f));
+    g.drawText ("CLIP", clipArea, juce::Justification::centred);
+
+    g.setColour (colours.text);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText (juce::String (louder, 1), valueArea, juce::Justification::centredRight);
+
+    g.setColour (colours.panelEdge);
+    g.drawRoundedRectangle (plot, 8.0f, 1.0f);
+}
+
 RigAudioProcessorEditor::Cell::Cell (juce::String cellNumber, juce::String cellTitle,
                                     juce::AudioProcessorValueTreeState& state, const char* bypassId)
     : number (std::move (cellNumber)),
@@ -406,6 +512,7 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
     : AudioProcessorEditor (&rig),
       header ("Rig", "Overdrive, EQ, comp, delay", margin),
       analyzer (rig.inputTap, rig.outputTap, [&rig] { return rig.getSampleRate(); }),
+      outputMeter (rig),
       overdriveCell ("1", "OVERDRIVE", rig.apvts, RigIds::odBypass),
       eqCell ("2", "EQ", rig.apvts, RigIds::eqBypass),
       compCell ("3", "COMP", rig.apvts, RigIds::compBypass),
@@ -436,6 +543,7 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
 {
     addAndMakeVisible (header);
     addAndMakeVisible (analyzer);
+    addAndMakeVisible (outputMeter);
 
     orderLabel.setText ("CHAIN", juce::dontSendNotification);
     orderLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.14f));
@@ -550,8 +658,10 @@ void RigAudioProcessorEditor::resized()
     auto area = getLocalBounds();
     header.setBounds (area.removeFromTop (headerHeight));
     area.removeFromTop (6);
-    analyzer.setBounds (area.removeFromTop (82).reduced (margin, 0));
-    area.removeFromTop (6);
+    analyzer.setBounds (area.removeFromTop (68).reduced (margin, 0));
+    area.removeFromTop (4);
+    outputMeter.setBounds (area.removeFromTop (26).reduced (margin, 0));
+    area.removeFromTop (4);
 
     auto orderRow = area.removeFromTop (28).reduced (margin, 0);
     auto orderCluster = orderRow.withSizeKeepingCentre (juce::jmin (520, orderRow.getWidth()), 26);

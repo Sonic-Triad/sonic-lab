@@ -206,6 +206,9 @@ void RigAudioProcessor::reset()
     compBypassMix.setCurrentAndTargetValue (compBypassMix.getTargetValue());
     appliedOrder = readOrder();
     orderGain.setCurrentAndTargetValue (1.0f);
+    outputPeak[0].store (0.0f, std::memory_order_relaxed);
+    outputPeak[1].store (0.0f, std::memory_order_relaxed);
+    outputClip.store (false, std::memory_order_relaxed);
 }
 
 bool RigAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -242,6 +245,58 @@ void RigAudioProcessor::setTappedBpm (float bpm) noexcept
 float RigAudioProcessor::getAppliedBpm() const noexcept
 {
     return appliedBpm.load (std::memory_order_relaxed);
+}
+
+float RigAudioProcessor::takeOutputPeak (int channel) noexcept
+{
+    const auto index = juce::jlimit (0, 1, channel);
+    return outputPeak[index].exchange (0.0f, std::memory_order_relaxed);
+}
+
+bool RigAudioProcessor::isOutputClipping() const noexcept
+{
+    return outputClip.load (std::memory_order_relaxed);
+}
+
+void RigAudioProcessor::resetOutputClip() noexcept
+{
+    outputClip.store (false, std::memory_order_relaxed);
+}
+
+void RigAudioProcessor::publishOutputPeaks (const juce::AudioBuffer<float>& buffer) noexcept
+{
+    const auto numChannels = buffer.getNumChannels();
+    const auto numSamples = buffer.getNumSamples();
+    float peak[2] { 0.0f, 0.0f };
+    auto clipped = false;
+
+    for (int channel = 0; channel < juce::jmin (2, numChannels); ++channel)
+    {
+        const auto* samples = buffer.getReadPointer (channel);
+
+        for (int index = 0; index < numSamples; ++index)
+        {
+            const auto magnitude = std::abs (samples[index]);
+            peak[channel] = juce::jmax (peak[channel], magnitude);
+            clipped = clipped || magnitude >= 1.0f;
+        }
+    }
+
+    if (numChannels == 1)
+        peak[1] = peak[0];
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        auto previous = outputPeak[channel].load (std::memory_order_relaxed);
+
+        while (peak[channel] > previous
+               && ! outputPeak[channel].compare_exchange_weak (previous, peak[channel], std::memory_order_relaxed))
+        {
+        }
+    }
+
+    if (clipped)
+        outputClip.store (true, std::memory_order_relaxed);
 }
 
 void RigAudioProcessor::alignInput (const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& delayed)
@@ -449,6 +504,7 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     if (! hostBypass && readOrder() != appliedOrder && ! orderGain.isSmoothing() && orderGain.getCurrentValue() <= 0.001f)
         commitOrderChange();
 
+    publishOutputPeaks (buffer);
     outputTap.push (block);
 }
 
