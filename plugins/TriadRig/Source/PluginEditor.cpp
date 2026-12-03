@@ -562,19 +562,22 @@ void RigAudioProcessorEditor::resized()
 
     auto grid = area.reduced (margin, 0).withTrimmedBottom (margin);
     constexpr int gap = 10;
-    const auto rowHeight = (grid.getHeight() - gap) / 2;
-    auto top = grid.removeFromTop (rowHeight);
+    // 260 keeps the EQ rotary at the 144x46 slot under the 46px curve.
+    constexpr int topRowHeight = 260;
+    constexpr int bottomRowHeight = 220;
+    auto top = grid.removeFromTop (topRowHeight);
     grid.removeFromTop (gap);
+    auto bottom = grid.removeFromTop (bottomRowHeight);
 
     const auto topColumn = (top.getWidth() - gap) / 2;
     overdriveCell.setBounds (top.removeFromLeft (topColumn));
     top.removeFromLeft (gap);
     eqCell.setBounds (top);
 
-    const auto bottomColumn = (grid.getWidth() - gap) / 2;
-    compCell.setBounds (grid.removeFromLeft (bottomColumn));
-    grid.removeFromLeft (gap);
-    delayCell.setBounds (grid);
+    const auto bottomColumn = (bottom.getWidth() - gap) / 2;
+    compCell.setBounds (bottom.removeFromLeft (bottomColumn));
+    bottom.removeFromLeft (gap);
+    delayCell.setBounds (bottom);
 
     auto inCell = [] (const Cell& cell)
     {
