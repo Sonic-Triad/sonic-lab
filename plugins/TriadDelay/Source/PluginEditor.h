@@ -4,7 +4,8 @@
 
 #include <array>
 
-class DelayAudioProcessorEditor final : public juce::AudioProcessorEditor
+class DelayAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                           private juce::Timer
 {
 public:
     explicit DelayAudioProcessorEditor (DelayAudioProcessor&);
@@ -17,6 +18,7 @@ public:
     SpectrumAnalyzer& getAnalyzer() { return analyzer; }
 
 private:
+    void timerCallback() override;
     class StackSwitch final : public juce::Component,
                               private juce::Timer
     {
@@ -91,6 +93,7 @@ private:
     SyncSwitch sync;
     TapPad tap;
     Knob division, feedback, mix, tone, modulation;
+    juce::Label delayTime;
 
     juce::Rectangle<int> controlsArea;
 

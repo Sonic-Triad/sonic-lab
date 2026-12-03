@@ -142,6 +142,7 @@ private:
     Knob eqLowCut, eqBody, eqMidFreq, eqMid, eqAir, eqLevel;
     Knob squeeze, blend, level;
     Knob division, feedback, mix, tone, modulation;
+    juce::Label delayTime;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RigAudioProcessorEditor)
 };

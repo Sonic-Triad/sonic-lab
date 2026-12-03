@@ -456,6 +456,7 @@ RigAudioProcessorEditor::RigAudioProcessorEditor (RigAudioProcessor& rig)
     addAndMakeVisible (stack);
     addAndMakeVisible (sync);
     addAndMakeVisible (tap);
+    addAndMakeVisible (delayTime);
 
     for (auto* knob : { &odDrive, &odTone, &odLevel,
                         &eqLowCut, &eqBody, &eqMidFreq, &eqMid, &eqAir, &eqLevel,
@@ -510,6 +511,13 @@ void RigAudioProcessorEditor::timerCallback()
     eqCell.setNumber (numbers[index][1]);
     compCell.setNumber (numbers[index][2]);
     delayCell.setNumber (numbers[index][3]);
+
+    const auto divisionValue = rig.apvts.getRawParameterValue (RigIds::dlyDivision);
+    const auto stackValue = rig.apvts.getRawParameterValue (RigIds::dlyStack);
+    const auto ms = DelayDesign::delayMilliseconds (divisionValue != nullptr ? divisionValue->load() : 0.0f,
+                                                    stackValue != nullptr && stackValue->load() >= 0.5f,
+                                                    rig.getAppliedBpm());
+    delayTime.setText (juce::String (ms) + " ms", juce::dontSendNotification);
 }
 
 void RigAudioProcessorEditor::lookAndFeelChanged()
@@ -523,6 +531,7 @@ void RigAudioProcessorEditor::lookAndFeelChanged()
         knob->label.setColour (juce::Label::textColourId, dim);
 
     styleOrderBox();
+    delayTime.setColour (juce::Label::textColourId, triadPalette (*this).goldLight);
     juce::Component::lookAndFeelChanged();
 }
 
@@ -541,7 +550,7 @@ void RigAudioProcessorEditor::resized()
     auto area = getLocalBounds();
     header.setBounds (area.removeFromTop (headerHeight));
     area.removeFromTop (6);
-    analyzer.setBounds (area.removeFromTop (100).reduced (margin, 0));
+    analyzer.setBounds (area.removeFromTop (82).reduced (margin, 0));
     area.removeFromTop (6);
 
     auto orderRow = area.removeFromTop (28).reduced (margin, 0);
@@ -575,7 +584,7 @@ void RigAudioProcessorEditor::resized()
     placeKnobs (inCell (overdriveCell), { &odDrive, &odTone, &odLevel });
 
     auto eqArea = inCell (eqCell);
-    curve.setBounds (eqArea.removeFromTop (24));
+    curve.setBounds (eqArea.removeFromTop (46));
     eqArea.removeFromTop (2);
     const auto eqRow = eqArea.getHeight() / 2;
     placeKnobs (eqArea.removeFromTop (eqRow), { &eqLowCut, &eqBody, &eqMidFreq }, 13);
@@ -589,7 +598,10 @@ void RigAudioProcessorEditor::resized()
     placeKnobs (compArea, { &squeeze, &blend, &level });
 
     auto delayArea = inCell (delayCell);
-    auto switchRow = delayArea.removeFromTop (32);
+    delayTime.setBounds (delayArea.removeFromTop (16));
+    delayTime.setJustificationType (juce::Justification::centredLeft);
+    delayTime.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.06f));
+    auto switchRow = delayArea.removeFromTop (30);
     const auto switchGap = 6;
     const auto tapWidth = 108;
     const auto remaining = switchRow.getWidth() - tapWidth - switchGap * 2;

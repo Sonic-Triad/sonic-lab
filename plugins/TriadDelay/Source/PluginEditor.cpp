@@ -279,15 +279,33 @@ DelayAudioProcessorEditor::DelayAudioProcessorEditor (DelayAudioProcessor& delay
 
     // After adding children, so the look-and-feel change reaches them and the
     // sliders rebuild their text boxes with our colours
+    delayTime.setJustificationType (juce::Justification::centred);
+    delayTime.setFont (juce::FontOptions (14.0f, juce::Font::bold).withKerningFactor (0.08f));
+    addAndMakeVisible (delayTime);
+
     setLookAndFeel (&lookAndFeel);
     lookAndFeel.attach (*this);
 
     setSize (editorWidth, editorHeight);
+    startTimerHz (30);
+    timerCallback();
 }
 
 DelayAudioProcessorEditor::~DelayAudioProcessorEditor()
 {
+    stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void DelayAudioProcessorEditor::timerCallback()
+{
+    auto& delay = static_cast<DelayAudioProcessor&> (*getAudioProcessor());
+    const auto divisionValue = delay.apvts.getRawParameterValue (DelayDesign::divisionId);
+    const auto stackValue = delay.apvts.getRawParameterValue (DelayDesign::stackId);
+    const auto ms = DelayDesign::delayMilliseconds (divisionValue != nullptr ? divisionValue->load() : 0.0f,
+                                                    stackValue != nullptr && stackValue->load() >= 0.5f,
+                                                    delay.getAppliedBpm());
+    delayTime.setText (juce::String (ms) + " ms", juce::dontSendNotification);
 }
 
 void DelayAudioProcessorEditor::lookAndFeelChanged()
@@ -297,6 +315,7 @@ void DelayAudioProcessorEditor::lookAndFeelChanged()
     for (auto* knob : { &division, &feedback, &mix, &tone, &modulation })
         knob->label.setColour (juce::Label::textColourId, dim);
 
+    delayTime.setColour (juce::Label::textColourId, triadPalette (*this).goldLight);
     juce::Component::lookAndFeelChanged();
 }
 
@@ -323,12 +342,13 @@ void DelayAudioProcessorEditor::resized()
     header.setBounds (area.removeFromTop (headerHeight));
     area.removeFromTop (margin - 4);
 
-    analyzer.setBounds (area.removeFromTop (200).reduced (margin, 0));
-    area.removeFromTop (8);
+    analyzer.setBounds (area.removeFromTop (182).reduced (margin, 0));
+    area.removeFromTop (6);
 
     controlsArea = area;
 
     auto inner = controlsArea.reduced (margin, 0).withTrimmedBottom (margin);
+    delayTime.setBounds (inner.removeFromTop (18));
     auto stackRow = inner.removeFromTop (44);
     constexpr int rowHeight = 32;
     constexpr int stackWidth = 280;

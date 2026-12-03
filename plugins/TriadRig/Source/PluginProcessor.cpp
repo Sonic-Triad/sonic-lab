@@ -174,12 +174,15 @@ void RigAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     latencyLine.clear();
     alignedDry.setSize (channels, samplesPerBlock, false, true, false);
     eqInput.setSize (channels, samplesPerBlock, false, true, false);
+    compInput.setSize (channels, samplesPerBlock, false, true, false);
 
     odBypassMix.reset (sampleRate, bypassFadeSeconds);
     eqBypassMix.reset (sampleRate, bypassFadeSeconds);
+    compBypassMix.reset (sampleRate, bypassFadeSeconds);
     orderGain.reset (sampleRate, bypassFadeSeconds);
     odBypassMix.setCurrentAndTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
     eqBypassMix.setCurrentAndTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+    compBypassMix.setCurrentAndTargetValue (engaged (compBypassParam) ? 0.0f : 1.0f);
     orderGain.setCurrentAndTargetValue (1.0f);
     appliedOrder = readOrder();
 }
@@ -200,6 +203,7 @@ void RigAudioProcessor::reset()
     latencyWrite = 0;
     odBypassMix.setCurrentAndTargetValue (odBypassMix.getTargetValue());
     eqBypassMix.setCurrentAndTargetValue (eqBypassMix.getTargetValue());
+    compBypassMix.setCurrentAndTargetValue (compBypassMix.getTargetValue());
     appliedOrder = readOrder();
     orderGain.setCurrentAndTargetValue (1.0f);
 }
@@ -328,20 +332,30 @@ void RigAudioProcessor::runEq (juce::AudioBuffer<float>& buffer, juce::dsp::Audi
         eq.reset();
 }
 
-void RigAudioProcessor::runComp (juce::AudioBuffer<float>& buffer, bool hostBypass)
+void RigAudioProcessor::runComp (juce::AudioBuffer<float>& buffer)
 {
-    const auto compBypassed = hostBypass || ! engaged (compBypassParam);
+    const auto numChannels = buffer.getNumChannels();
+    const auto numSamples = buffer.getNumSamples();
 
-    if (compBypassed)
+    if (compInput.getNumChannels() < numChannels || compInput.getNumSamples() < numSamples)
+        compInput.setSize (numChannels, numSamples, false, false, true);
+
+    if (! fullyBypassed (compBypassMix))
+    {
+        for (int channel = 0; channel < numChannels; ++channel)
+            compInput.copyFrom (channel, 0, buffer, channel, 0, numSamples);
+
+        comp.updateParameters();
+        comp.process (buffer);
+        gainReductionTap.pushDb (comp.getEnvelopeDb());
+        applyBypassMix (buffer, compInput, compBypassMix);
+    }
+
+    if (fullyBypassed (compBypassMix))
     {
         comp.clearDynamics();
         gainReductionTap.pushDb (0.0f);
-        return;
     }
-
-    comp.updateParameters();
-    comp.process (buffer);
-    gainReductionTap.pushDb (comp.getEnvelopeDb());
 }
 
 void RigAudioProcessor::applyOrderGain (juce::AudioBuffer<float>& buffer)
@@ -397,12 +411,14 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     {
         odBypassMix.setCurrentAndTargetValue (1.0f);
         eqBypassMix.setCurrentAndTargetValue (1.0f);
+        compBypassMix.setCurrentAndTargetValue (1.0f);
         orderGain.setCurrentAndTargetValue (1.0f);
     }
     else
     {
         odBypassMix.setTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
         eqBypassMix.setTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+        compBypassMix.setTargetValue (engaged (compBypassParam) ? 0.0f : 1.0f);
 
         if (readOrder() != appliedOrder)
             orderGain.setTargetValue (0.0f);
@@ -412,17 +428,17 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     const auto eqAfterComp = appliedOrder == RigIds::orderEqAfterComp;
 
     if (compFirst)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     runOverdrive (buffer, block);
 
     if (eqAfterComp)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     runEq (buffer, block);
 
     if (! compFirst && ! eqAfterComp)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     const auto delayBypassed = hostBypass || ! engaged (dlyBypassParam);
     delay.updateTargets (delayBypassed);

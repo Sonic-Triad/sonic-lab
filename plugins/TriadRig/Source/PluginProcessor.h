@@ -97,7 +97,7 @@ private:
     void render (juce::AudioBuffer<float>& buffer, bool hostBypass);
     void runOverdrive (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
     void runEq (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
-    void runComp (juce::AudioBuffer<float>& buffer, bool hostBypass);
+    void runComp (juce::AudioBuffer<float>& buffer);
     void applyOrderGain (juce::AudioBuffer<float>& buffer);
     void commitOrderChange();
     int readOrder() const noexcept;
@@ -128,11 +128,13 @@ private:
     juce::AudioBuffer<float> latencyLine;
     juce::AudioBuffer<float> alignedDry;
     juce::AudioBuffer<float> eqInput;
+    juce::AudioBuffer<float> compInput;
     int latencyWrite = 0;
     int latencySamples = 0;
 
     juce::SmoothedValue<float> odBypassMix { 0.0f };
     juce::SmoothedValue<float> eqBypassMix { 0.0f };
+    juce::SmoothedValue<float> compBypassMix { 0.0f };
     juce::SmoothedValue<float> orderGain { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RigAudioProcessor)

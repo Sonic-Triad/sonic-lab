@@ -79,6 +79,14 @@ namespace DelayDesign
         return static_cast<double> (beats) * 60.0 / clampBpm (bpm);
     }
 
+    // Primary repeat length. Stack locks the main tap to an eighth; otherwise the division.
+    // Host sync and tap tempo both arrive as `bpm`.
+    inline int delayMilliseconds (float divisionRaw, bool stacked, double bpm) noexcept
+    {
+        const auto beats = stacked ? 0.5f : beatsForDivision (juce::roundToInt (divisionRaw));
+        return juce::roundToInt (delaySeconds (beats, bpm) * 1000.0);
+    }
+
     inline juce::NormalisableRange<float> toneRange()
     {
         return { minToneHz, maxToneHz,
