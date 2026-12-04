@@ -87,6 +87,12 @@ public:
     void setTappedBpm (float bpm) noexcept;
     float getAppliedBpm() const noexcept;
 
+    // Lock-free stereo output peaks, after the whole chain. The UI exchanges
+    // each peak back to zero. Clip stays set until the meter is clicked.
+    float takeOutputPeak (int channel) noexcept;
+    bool isOutputClipping() const noexcept;
+    void resetOutputClip() noexcept;
+
     juce::AudioProcessorValueTreeState apvts;
 
     SpectrumTap inputTap, outputTap;
@@ -97,8 +103,9 @@ private:
     void render (juce::AudioBuffer<float>& buffer, bool hostBypass);
     void runOverdrive (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
     void runEq (juce::AudioBuffer<float>& buffer, juce::dsp::AudioBlock<float>& block);
-    void runComp (juce::AudioBuffer<float>& buffer, bool hostBypass);
+    void runComp (juce::AudioBuffer<float>& buffer);
     void applyOrderGain (juce::AudioBuffer<float>& buffer);
+    void publishOutputPeaks (const juce::AudioBuffer<float>& buffer) noexcept;
     void commitOrderChange();
     int readOrder() const noexcept;
     double readBpm() const noexcept;
@@ -118,6 +125,8 @@ private:
 
     std::atomic<float> tappedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
     mutable std::atomic<float> appliedBpm { static_cast<float> (DelayDesign::fallbackBpm) };
+    std::atomic<float> outputPeak[2] { 0.0f, 0.0f };
+    std::atomic<bool> outputClip { false };
 
     OverdriveCore overdrive;
     EqCore eq;
@@ -128,11 +137,13 @@ private:
     juce::AudioBuffer<float> latencyLine;
     juce::AudioBuffer<float> alignedDry;
     juce::AudioBuffer<float> eqInput;
+    juce::AudioBuffer<float> compInput;
     int latencyWrite = 0;
     int latencySamples = 0;
 
     juce::SmoothedValue<float> odBypassMix { 0.0f };
     juce::SmoothedValue<float> eqBypassMix { 0.0f };
+    juce::SmoothedValue<float> compBypassMix { 0.0f };
     juce::SmoothedValue<float> orderGain { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RigAudioProcessor)

@@ -104,6 +104,26 @@ private:
         RigAudioProcessor& processor;
     };
 
+    class OutputMeter final : public juce::Component,
+                             private juce::Timer
+    {
+    public:
+        explicit OutputMeter (RigAudioProcessor&);
+
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+
+    private:
+        void timerCallback() override;
+        void ingest();
+
+        RigAudioProcessor& processor;
+        float levelDb[2] { -48.0f, -48.0f };
+        float holdDb[2] { -48.0f, -48.0f };
+        juce::uint32 holdMs[2] { 0, 0 };
+        bool clipped = false;
+    };
+
     class Cell final : public juce::Component
     {
     public:
@@ -128,6 +148,7 @@ private:
     TriadLookAndFeel lookAndFeel;
     TriadHeader header;
     SpectrumAnalyzer analyzer;
+    OutputMeter outputMeter;
     juce::Label orderLabel;
     juce::ComboBox orderBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> orderAttachment;
@@ -142,6 +163,7 @@ private:
     Knob eqLowCut, eqBody, eqMidFreq, eqMid, eqAir, eqLevel;
     Knob squeeze, blend, level;
     Knob division, feedback, mix, tone, modulation;
+    juce::Label delayTime;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RigAudioProcessorEditor)
 };

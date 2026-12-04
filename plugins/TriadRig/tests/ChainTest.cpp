@@ -290,7 +290,24 @@ namespace
             fail ("expected gain reduction, got " + std::to_string (processor->gainReductionTap.loadDb()));
 
         setRaw (*processor, RigIds::compBypass, 1.0f);
-        render (*processor, 1, blockSize, [] (int) { return 0.0f; });
+
+        const auto midFade = render (*processor, 1, blockSize, [] (int index)
+        {
+            const auto phase = juce::MathConstants<double>::twoPi * 220.0 * index / sampleRate;
+            return static_cast<float> (0.8 * std::sin (phase));
+        });
+
+        if (! allFinite (midFade))
+            fail ("comp bypass fade was not finite");
+
+        if (processor->gainReductionTap.loadDb() >= -0.5f)
+            fail ("comp bypass snapped the meter off instead of fading");
+
+        render (*processor, 1, blockSize * 3, [] (int index)
+        {
+            const auto phase = juce::MathConstants<double>::twoPi * 220.0 * index / sampleRate;
+            return static_cast<float> (0.8 * std::sin (phase));
+        });
 
         if (std::abs (processor->gainReductionTap.loadDb()) > 1.0e-4f)
             fail ("comp bypass left the gain-reduction meter at "

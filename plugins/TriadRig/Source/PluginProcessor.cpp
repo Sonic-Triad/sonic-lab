@@ -174,12 +174,15 @@ void RigAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     latencyLine.clear();
     alignedDry.setSize (channels, samplesPerBlock, false, true, false);
     eqInput.setSize (channels, samplesPerBlock, false, true, false);
+    compInput.setSize (channels, samplesPerBlock, false, true, false);
 
     odBypassMix.reset (sampleRate, bypassFadeSeconds);
     eqBypassMix.reset (sampleRate, bypassFadeSeconds);
+    compBypassMix.reset (sampleRate, bypassFadeSeconds);
     orderGain.reset (sampleRate, bypassFadeSeconds);
     odBypassMix.setCurrentAndTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
     eqBypassMix.setCurrentAndTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+    compBypassMix.setCurrentAndTargetValue (engaged (compBypassParam) ? 0.0f : 1.0f);
     orderGain.setCurrentAndTargetValue (1.0f);
     appliedOrder = readOrder();
 }
@@ -200,8 +203,12 @@ void RigAudioProcessor::reset()
     latencyWrite = 0;
     odBypassMix.setCurrentAndTargetValue (odBypassMix.getTargetValue());
     eqBypassMix.setCurrentAndTargetValue (eqBypassMix.getTargetValue());
+    compBypassMix.setCurrentAndTargetValue (compBypassMix.getTargetValue());
     appliedOrder = readOrder();
     orderGain.setCurrentAndTargetValue (1.0f);
+    outputPeak[0].store (0.0f, std::memory_order_relaxed);
+    outputPeak[1].store (0.0f, std::memory_order_relaxed);
+    outputClip.store (false, std::memory_order_relaxed);
 }
 
 bool RigAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -238,6 +245,58 @@ void RigAudioProcessor::setTappedBpm (float bpm) noexcept
 float RigAudioProcessor::getAppliedBpm() const noexcept
 {
     return appliedBpm.load (std::memory_order_relaxed);
+}
+
+float RigAudioProcessor::takeOutputPeak (int channel) noexcept
+{
+    const auto index = juce::jlimit (0, 1, channel);
+    return outputPeak[index].exchange (0.0f, std::memory_order_relaxed);
+}
+
+bool RigAudioProcessor::isOutputClipping() const noexcept
+{
+    return outputClip.load (std::memory_order_relaxed);
+}
+
+void RigAudioProcessor::resetOutputClip() noexcept
+{
+    outputClip.store (false, std::memory_order_relaxed);
+}
+
+void RigAudioProcessor::publishOutputPeaks (const juce::AudioBuffer<float>& buffer) noexcept
+{
+    const auto numChannels = buffer.getNumChannels();
+    const auto numSamples = buffer.getNumSamples();
+    float peak[2] { 0.0f, 0.0f };
+    auto clipped = false;
+
+    for (int channel = 0; channel < juce::jmin (2, numChannels); ++channel)
+    {
+        const auto* samples = buffer.getReadPointer (channel);
+
+        for (int index = 0; index < numSamples; ++index)
+        {
+            const auto magnitude = std::abs (samples[index]);
+            peak[channel] = juce::jmax (peak[channel], magnitude);
+            clipped = clipped || magnitude >= 1.0f;
+        }
+    }
+
+    if (numChannels == 1)
+        peak[1] = peak[0];
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        auto previous = outputPeak[channel].load (std::memory_order_relaxed);
+
+        while (peak[channel] > previous
+               && ! outputPeak[channel].compare_exchange_weak (previous, peak[channel], std::memory_order_relaxed))
+        {
+        }
+    }
+
+    if (clipped)
+        outputClip.store (true, std::memory_order_relaxed);
 }
 
 void RigAudioProcessor::alignInput (const juce::AudioBuffer<float>& input, juce::AudioBuffer<float>& delayed)
@@ -328,20 +387,30 @@ void RigAudioProcessor::runEq (juce::AudioBuffer<float>& buffer, juce::dsp::Audi
         eq.reset();
 }
 
-void RigAudioProcessor::runComp (juce::AudioBuffer<float>& buffer, bool hostBypass)
+void RigAudioProcessor::runComp (juce::AudioBuffer<float>& buffer)
 {
-    const auto compBypassed = hostBypass || ! engaged (compBypassParam);
+    const auto numChannels = buffer.getNumChannels();
+    const auto numSamples = buffer.getNumSamples();
 
-    if (compBypassed)
+    if (compInput.getNumChannels() < numChannels || compInput.getNumSamples() < numSamples)
+        compInput.setSize (numChannels, numSamples, false, false, true);
+
+    if (! fullyBypassed (compBypassMix))
+    {
+        for (int channel = 0; channel < numChannels; ++channel)
+            compInput.copyFrom (channel, 0, buffer, channel, 0, numSamples);
+
+        comp.updateParameters();
+        comp.process (buffer);
+        gainReductionTap.pushDb (comp.getEnvelopeDb());
+        applyBypassMix (buffer, compInput, compBypassMix);
+    }
+
+    if (fullyBypassed (compBypassMix))
     {
         comp.clearDynamics();
         gainReductionTap.pushDb (0.0f);
-        return;
     }
-
-    comp.updateParameters();
-    comp.process (buffer);
-    gainReductionTap.pushDb (comp.getEnvelopeDb());
 }
 
 void RigAudioProcessor::applyOrderGain (juce::AudioBuffer<float>& buffer)
@@ -397,12 +466,14 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     {
         odBypassMix.setCurrentAndTargetValue (1.0f);
         eqBypassMix.setCurrentAndTargetValue (1.0f);
+        compBypassMix.setCurrentAndTargetValue (1.0f);
         orderGain.setCurrentAndTargetValue (1.0f);
     }
     else
     {
         odBypassMix.setTargetValue (engaged (odBypassParam) ? 0.0f : 1.0f);
         eqBypassMix.setTargetValue (engaged (eqBypassParam) ? 0.0f : 1.0f);
+        compBypassMix.setTargetValue (engaged (compBypassParam) ? 0.0f : 1.0f);
 
         if (readOrder() != appliedOrder)
             orderGain.setTargetValue (0.0f);
@@ -412,17 +483,17 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     const auto eqAfterComp = appliedOrder == RigIds::orderEqAfterComp;
 
     if (compFirst)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     runOverdrive (buffer, block);
 
     if (eqAfterComp)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     runEq (buffer, block);
 
     if (! compFirst && ! eqAfterComp)
-        runComp (buffer, hostBypass);
+        runComp (buffer);
 
     const auto delayBypassed = hostBypass || ! engaged (dlyBypassParam);
     delay.updateTargets (delayBypassed);
@@ -433,6 +504,7 @@ void RigAudioProcessor::render (juce::AudioBuffer<float>& buffer, bool hostBypas
     if (! hostBypass && readOrder() != appliedOrder && ! orderGain.isSmoothing() && orderGain.getCurrentValue() <= 0.001f)
         commitOrderChange();
 
+    publishOutputPeaks (buffer);
     outputTap.push (block);
 }
 
